@@ -1,0 +1,48 @@
+name: Seite aktualisieren
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: seite
+  cancel-in-progress: true
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.versuch1.outputs.page_url || steps.versuch2.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Offizielle Anmeldebibliothek von Microsoft, feste Fassung mit geprüfter Summe
+      - run: |
+          npm pack @azure/msal-browser@5.32.0 --silent
+          tar xzf azure-msal-browser-5.32.0.tgz package/lib/msal-browser.min.js
+          echo "7c49e3efe30a23e50e0ba65398db27f32a06ecb25ef3ddb83fa9c139bc23f143  package/lib/msal-browser.min.js" | sha256sum -c
+          cp package/lib/msal-browser.min.js app/
+      # Schrift Barlow Condensed (SIL Open Font License), feste Fassung mit geprüfter Summe
+      - run: |
+          npm pack @fontsource/barlow-condensed@5.2.8 --silent
+          tar xzf fontsource-barlow-condensed-5.2.8.tgz package/files/barlow-condensed-latin-800-italic.woff2 package/LICENSE
+          echo "59b48100622b2dea5b10bbf9e98d02eecf20ea8ae000821877f2d470ec16ee55  package/files/barlow-condensed-latin-800-italic.woff2" | sha256sum -c
+          cp package/files/barlow-condensed-latin-800-italic.woff2 app/trikot.woff2
+          cp package/LICENSE app/trikot-LIZENZ.txt
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: app
+          retention-days: 1
+      - id: versuch1
+        continue-on-error: true
+        uses: actions/deploy-pages@v5
+      # GitHub findet die eben hochgeladene Seite manchmal nicht sofort. Dann kurz warten und noch einmal.
+      - if: steps.versuch1.outcome == 'failure'
+        run: sleep 20
+      - id: versuch2
+        if: steps.versuch1.outcome == 'failure'
+        uses: actions/deploy-pages@v5
