@@ -1,7 +1,7 @@
 // Terminumfrage und Anwesenheit im Reiter „Sitzung“. Nutzt die Helfer aus konto.js.
 // Umfrage: ein Eintrag „Umfrage“ (U-01) mit Zeilen „Ort: …“, „Termin: JJJJ-MM-TT HH:MM“ und nach der Auswahl „Sitzung: Nummer Termin“.
 // Die Zeile „TT.MM.JJJJ Name: Angelegt“ löst den Flow aus, der die Mitteilung aufs Handy verschickt.
-// Antwort: ein Eintrag „Antwort“ je Person mit derselben Nummer und Zeilen „JJJJ-MM-TT HH:MM = ja“. So kommen sich zwei Leute nie in die Quere.
+// Antwort: ein Eintrag „Antwort“ je Person mit Zeilen „JJJJ-MM-TT HH:MM = ja“. Die Nummer ist „U-01 Name“, denn die Liste lässt jede Nummer nur einmal zu. So kommen sich zwei Leute nie in die Quere.
 let umf = {}, anw = {};
 const PASST = [['ja', 'Passt'], ['vielleicht', 'Vielleicht'], ['nein', 'Passt nicht']], DABEI = [['da', 'Dabei'], ['entschuldigt', 'Fehlt'], ['offen', 'Offen']];
 const APP = 'https://michaelm1966.github.io/fsv-planer/';
@@ -11,7 +11,7 @@ const gewaehlterTermin = u => /^Sitzung: (\d+) (.+)$/m.exec(u.kommentar);
 const offeneUmfrage = () => umfragen().filter(u => !gewaehlterTermin(u)).at(-1);
 const umfrageort = u => /^Ort: (.+)$/m.exec(u.kommentar)?.[1].trim() ?? '';
 const termineVon = u => [...u.kommentar.matchAll(/^Termin: (\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}))?\s*$/gm)].map(([, am, zeit = '']) => ({ am, zeit, key: zeit ? `${am} ${zeit}` : am }));
-const antwortenVon = u => punkte.filter(p => p.typ === 'Antwort' && p.id === u.id && !p.archiv).map(p => ({ p, wer: p.wer, werte: Object.fromEntries([...p.kommentar.matchAll(/^(\S+(?: \d{2}:\d{2})?) = (ja|vielleicht|nein)\s*$/gm)].map(m => [m[1], m[2]])) }));
+const antwortenVon = u => punkte.filter(p => p.typ === 'Antwort' && p.id?.startsWith(u.id + ' ') && !p.archiv).map(p => ({ p, wer: p.wer, werte: Object.fromEntries([...p.kommentar.matchAll(/^(\S+(?: \d{2}:\d{2})?) = (ja|vielleicht|nein)\s*$/gm)].map(m => [m[1], m[2]])) }));
 const eigene = u => antwortenVon(u).find(a => a.wer === konto.name);
 // Kommt später ein Termin dazu, gilt die Antwort erst wieder, wenn auch er beantwortet ist.
 const vollstaendig = (u, a) => termineVon(u).every(t => a.werte[t.key]);
@@ -76,7 +76,7 @@ const sendeAntwort = u => umfTun(async e => {
   if (offeneUmfrage()?.nr !== u.nr) throw abbruch('Die Umfrage ist schon beendet.');
   const text = termine.map(t => `${t.key} = ${e.werte[t.key]}`).join('\n'), da = eigene(u);
   if (da) await schreibe(da.p, { field_9: text });
-  else await neuerEintrag({ Title: 'Antwort von ' + konto.name, field_1: 'Antwort', field_2: u.id, field_3: konto.name, field_9: text });
+  else await neuerEintrag({ Title: 'Antwort von ' + konto.name, field_1: 'Antwort', field_2: `${u.id} ${konto.name}`, field_3: konto.name, field_9: text });
   return { gut: 'Danke, deine Antwort ist gespeichert.' };
 });
 
