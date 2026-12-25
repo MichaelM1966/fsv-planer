@@ -1,5 +1,6 @@
 // Terminumfrage und Anwesenheit im Reiter „Sitzung“. Nutzt die Helfer aus konto.js.
 // Umfrage: ein Eintrag „Umfrage“ (U-01) mit Zeilen „Ort: …“, „Termin: JJJJ-MM-TT HH:MM“ und nach der Auswahl „Sitzung: Nummer Termin“.
+// Die Zeile „TT.MM.JJJJ Name: Angelegt“ löst den Flow aus, der die Mitteilung aufs Handy verschickt.
 // Antwort: ein Eintrag „Antwort“ je Person mit derselben Nummer und Zeilen „JJJJ-MM-TT HH:MM = ja“. So kommen sich zwei Leute nie in die Quere.
 let umf = {}, anw = {};
 const PASST = [['ja', 'Passt'], ['vielleicht', 'Vielleicht'], ['nein', 'Passt nicht']], DABEI = [['da', 'Dabei'], ['entschuldigt', 'Fehlt'], ['offen', 'Offen']];
@@ -45,8 +46,8 @@ const starteUmfrage = () => umfTun(async e => {
   await laden();
   if (offeneUmfrage()) throw abbruch('Es läuft schon eine Umfrage.');
   const nummer = Math.max(0, ...punkte.map(p => +/^U-(\d{1,5})$/.exec(p.id ?? '')?.[1] || 0)) + 1, ort = e.ort.replace(/\s+/g, ' ').trim();
-  await neuerEintrag({ Title: 'Termin für die nächste Sitzung', field_1: 'Umfrage', field_2: 'U-' + String(nummer).padStart(2, '0'), field_9: [...(ort ? ['Ort: ' + ort] : []), ...termine.map(t => 'Termin: ' + t)].join('\n') });
-  return { gut: 'Die Umfrage läuft. Teile sie jetzt mit den anderen.' };
+  await neuerEintrag({ Title: 'Termin für die nächste Sitzung', field_1: 'Umfrage', field_2: 'U-' + String(nummer).padStart(2, '0'), field_9: [...(ort ? ['Ort: ' + ort] : []), ...termine.map(t => 'Termin: ' + t), `${datum(heute)} ${konto.name}: Angelegt`].join('\n') });
+  return { gut: 'Die Umfrage läuft. Wer Erinnerungen eingeschaltet hat, bekommt eine Mitteilung. Teile sie auch in WhatsApp, damit alle sie sehen.' };
 });
 
 const sendeAntwort = u => umfTun(async e => {
@@ -151,7 +152,7 @@ function umfrageseite() {
     const r = el('div', 'row'); r.append(knopf('Antwort senden', 'p', () => sendeAntwort(u))); if (meine) r.append(knopf('Abbrechen', '', () => { umf = {}; zeichne(); })); f.append(r); aus.push(f);
   } else aus.push(knopf('Meine Antwort ändern', 'text', () => { umf = { art: 'antwort' }; zeichne(); oben(); }));
   if (leitet()) { const r = el('div', 'row'); r.append(knopf('Umfrage teilen', '', () => teileUmfrage(u))); aus.push(r); }
-  if (meine || leitet()) aus.push(...ergebnis(u));
+  aus.push(...ergebnis(u));
   if (leitet()) {
     if (umf.art === 'beenden') { const b = el('div', 'box hell', 'Umfrage beenden, ohne einen Termin zu nehmen?'), r = el('div', 'row'); r.append(knopf('Ja, beenden', 'p', () => beendeUmfrage(u)), knopf('Abbrechen', '', () => { umf = {}; zeichne(); })); b.append(r); aus.push(b); }
     else aus.push(knopf('Umfrage ohne Termin beenden', 'text', () => { umf = { art: 'beenden' }; zeichne(); }));

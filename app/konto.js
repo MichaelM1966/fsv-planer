@@ -235,7 +235,7 @@ function neubereich(typ) {
   if (neu.art === 'laeuft') { d.append('Einen Moment …'); return d; }
   if (neu.fehler) { const f = el('p', 'warnung', neu.fehler); f.setAttribute('role', 'alert'); d.append(f); }
   if (neu.art === 'da') {
-    const b = el('p', '', info ? 'Die Info ist eingetragen. Danke!' : thema ? 'Dein Punkt ist eingetragen. Danke!' : neu.wer && neu.wer !== konto.name ? `Die Aufgabe für ${neu.wer} ist angelegt. Du findest sie unter „Alle“.` : neu.wer === '' ? 'Die Aufgabe ist angelegt. Du findest sie unter „Alle“.' : 'Die Aufgabe ist angelegt.');
+    const b = el('p', '', info ? 'Die Info ist eingetragen. Danke!' : thema ? 'Dein Punkt ist eingetragen. Danke!' : neu.wer && neu.wer !== konto.name ? `Die Aufgabe für ${neu.wer} ist angelegt. Du findest sie unter „Aufgaben“.` : neu.wer === '' ? 'Die Aufgabe ist angelegt. Du findest sie unter „Aufgaben“.' : 'Die Aufgabe ist angelegt.');
     b.setAttribute('role', 'status'); d.append(b, knopf('Rückgängig', 'text', neuZurueck), knopf(info ? 'Noch eine Info' : thema ? 'Noch ein Punkt' : 'Noch eine Aufgabe', 'text', () => neuStart(typ))); return d;
   }
   d.append(el('h2', '', kopf));
@@ -556,7 +556,7 @@ function zeichne() {
   const gezeigt = punkte.filter(p => p.wer === konto.name && p.typ === 'Aufgabe' && !p.archiv && (offen(p) || meldungen.has(p.nr))).sort(nachDatum);
   $('hi').textContent = 'Hallo ' + konto.name.split(' ')[0];
   $('sub').replaceChildren(...(meine.length ? [el('b', '', meine.length), meine.length === 1 ? ' offene Aufgabe' : ' offene Aufgaben'] : ['Bei dir ist nichts offen. Danke!']));
-  $('nav').replaceChildren(...[['start', 'Start'], ['sitzung', 'Sitzung'], ['alle', 'Alle'], ['infos', 'Infos'], ['beschluesse', 'Beschlüsse']].map(([k, n]) => { const b = knopf(n, '', () => zeige(k)); b.setAttribute('aria-pressed', k === (['punkte', 'umfrage', 'anwesenheit'].includes(tab) ? 'sitzung' : tab)); return b; }));
+  $('nav').replaceChildren(...[['start', 'Start'], ['sitzung', 'Sitzung'], ['alle', 'Aufgaben'], ['infos', 'Infos'], ['beschluesse', 'Beschlüsse']].map(([k, n]) => { const b = knopf(n, '', () => zeige(k)); b.setAttribute('aria-pressed', k === (['punkte', 'umfrage', 'anwesenheit'].includes(tab) ? 'sitzung' : tab)); return b; }));
   const infos = punkte.filter(p => istInfo(p) && da(p) && (!vorbei(p) || eben.has(p.nr))).sort((a, b) => nachDatum(a, b) || nachSeit(a, b));
   if (tab === 'start') {
     const liste = (titel, zeilen) => { const u = el('ul'); u.append(...zeilen); return [el('h2', '', titel), u]; };
