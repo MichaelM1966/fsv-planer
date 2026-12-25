@@ -182,7 +182,7 @@ function terminkarte() {
     k.append(el('p', '', tage === 0 ? 'Heute!' : tage === 1 ? 'Morgen!' : `Noch ${tage} Tage`));
     const danach = sitzungen.filter(x => x.gremium === 'Ausschuss' && x.am > s.am).sort((a, b) => a.am.localeCompare(b.am))[0];
     if (danach) k.append(el('p', '', 'Danach: ' + termintext(danach)));
-  } else k.append(el('p', '', 'Es ist noch keine Sitzung eingetragen.'));
+  } else k.append(el('p', 'wo', 'Keine Sitzung geplant'));
   if (termin.gut) { const g = el('p', '', 'Die Sitzung ist eingetragen. Danke!'); g.setAttribute('role', 'status'); k.append(g); }
   if (termin.zurueck) { const g = el('p', '', 'Die Sitzung ist wieder da.'); g.setAttribute('role', 'status'); k.append(g); }
   const n = themen().filter(p => !p.archiv).length, z = el('div', 'row');
@@ -493,7 +493,7 @@ function punkteseite() {
 
 function vorbereiten() {
   const s = sitzungen && naechste(), aus = [el('h2', 'gross', 'Sitzung vorbereiten')];
-  aus.push(el('p', '', s ? [langesDatum(s.am), s.zeit && s.zeit + ' Uhr', s.ort].filter(Boolean).join(' · ') : 'Es ist noch keine Sitzung eingetragen. Punkte kannst du trotzdem schon sammeln.'));
+  aus.push(el('p', '', s ? [langesDatum(s.am), s.zeit && s.zeit + ' Uhr', s.ort].filter(Boolean).join(' · ') : 'Keine Sitzung geplant. Punkte kannst du trotzdem schon sammeln.'));
   if (s && plan.sitzung !== s.nr) { // Neue Sitzung: Was zurückgestellt war, ist wieder dabei.
     if (plan.sitzung) plan.wohin = Object.fromEntries(Object.entries(plan.wohin).filter(([, w]) => w !== 'spaeter'));
     plan.sitzung = s.nr; merkePlan();
