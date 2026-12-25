@@ -649,10 +649,13 @@ function zeichne() {
   $('nav').replaceChildren(...[['start', 'Start'], ['sitzung', 'Sitzung'], ['alle', 'Aufgaben'], ['infos', 'Infos']].map(([k, n]) => { const b = knopf(n, '', () => zeige(k)); b.setAttribute('aria-pressed', k === (['punkte', 'umfrage', 'anwesenheit', 'aemter'].includes(tab) ? 'sitzung' : tab)); return b; }));
   const infos = punkte.filter(p => istInfo(p) && da(p) && (!vorbei(p) || eben.has(p.nr))).sort((a, b) => nachDatum(a, b) || nachSeit(a, b));
   if (tab === 'start') {
+    const abstimmen = offeneUmfrage() && !meineAntwort(offeneUmfrage());
     const liste = (titel, zeilen) => { const u = el('ul'); u.append(...zeilen); return [el('h2', '', titel), u]; };
     $('app').replaceChildren(
+      // Wer noch nicht abgestimmt hat, sieht die Umfrage ganz oben.
+      ...(abstimmen ? [umfragekarte()] : []),
       ...(sitzungen ? [terminkarte()] : []),
-      ...(offeneUmfrage() && !meineAntwort(offeneUmfrage()) ? [umfragekarte()] : []),
+      ...(offeneUmfrage() && !abstimmen ? [umfragekarte()] : []),
       ...(konto.localAccountId === EINTRAG.leitung ? [ueberblick(alle.filter(p => !p.archiv))] : []),
       ...(gezeigt.length ? liste('Meine Aufgaben', gezeigt.map(p => zeile(p, true))) : []),
       ...(infos.length ? liste('Aktuelle Infos', infos.slice(0, 3).map(p => infozeile(p, true))) : []),

@@ -116,13 +116,27 @@ async function teileUmfrage(u) {
   zeichne();
 }
 
-// Kurze Karte auf der Startseite und im Reiter „Sitzung“
+const kurzerTermin = t => termintext(t).replace(/ \d{4}(?= ·|$)/, '');
+// Vorne liegt, wer am öftesten „Passt“ hat, bei Gleichstand zählt „Vielleicht“. Sind alle gleich, liegt keiner vorne.
+function zwischenstand(u) {
+  const alle = antwortenVon(u), termine = termineVon(u), zahl = (t, w) => alle.filter(a => a.werte[t.key] === w).length;
+  const punkte = t => zahl(t, 'ja') * 1000 + zahl(t, 'vielleicht'), beste = Math.max(...termine.map(punkte)), vorne = termine.filter(t => punkte(t) === beste);
+  const wer = [...new Set([...briefdaten().verteiler, ...alle.map(a => a.wer)])], fehlt = wer.filter(n => !alle.some(a => a.wer === n && vollstaendig(u, a)));
+  return { vorne: zahl(vorne[0], 'ja') && (termine.length === 1 || vorne.length < termine.length) ? vorne : [], ja: zahl(vorne[0], 'ja'), alle: wer.length, da: wer.length - fehlt.length, fehlt };
+}
+function werVorne(z) {
+  if (!z.da) return [el('p', '', 'Noch hat niemand abgestimmt.')];
+  if (!z.vorne.length) return [el('p', '', 'Noch liegt kein Termin vorne.')];
+  return [el('p', 'm', z.vorne.length === 1 ? 'Vorne liegt' : 'Gleichauf vorne liegen'), ...z.vorne.map(t => el('p', 'vorn', kurzerTermin(t))), el('p', '', `Passt bei ${z.ja} von ${z.da} ${z.da === 1 ? 'Antwort' : 'Antworten'}.`)];
+}
+
+// Karte auf der Startseite und im Reiter „Sitzung“, solange die Umfrage läuft
 function umfragekarte() {
   const u = offeneUmfrage(); if (!u) return null;
-  const meine = meineAntwort(u), n = antwortenVon(u).length, k = el('section', 'ordnung umfrage'), r = el('div', 'row');
-  const anzahl = termineVon(u).length;
-  k.append(el('h2', '', meine ? 'Terminumfrage' : 'Wann passt es dir?'), el('p', '', !meine && eigene(u) ? 'Es gibt neue Termine. Bitte antworte noch einmal.' : meine ? `Du hast geantwortet. Bisher ${n === 1 ? 'eine Antwort' : n + ' Antworten'}.` : `Für die nächste Sitzung ${anzahl === 1 ? 'steht ein Termin' : `stehen ${anzahl} Termine`} zur Auswahl.`));
-  r.append(knopf(meine ? 'Umfrage ansehen' : 'Jetzt antworten', meine ? '' : 'p', () => gehe('umfrage'))); k.append(r);
+  const meine = meineAntwort(u), z = zwischenstand(u), k = el('section', 'ordnung umfrage'), r = el('div', 'row'), anzahl = termineVon(u).length;
+  if (meine) k.append(el('h2', '', 'Terminumfrage läuft'), ...werVorne(z), el('p', '', z.fehlt.length ? `${z.da} von ${z.alle} haben abgestimmt.` : 'Alle haben abgestimmt.'));
+  else k.append(el('h2', '', 'Wann passt es dir?'), el('p', '', eigene(u) ? 'Es gibt neue Termine. Bitte antworte noch einmal.' : `Für die nächste Sitzung ${anzahl === 1 ? 'steht ein Termin' : `stehen ${anzahl} Termine`} zur Auswahl. Bitte stimm ab.`));
+  r.append(knopf(meine ? 'Umfrage ansehen' : 'Jetzt abstimmen', meine ? '' : 'p', () => gehe('umfrage'))); k.append(r);
   return k;
 }
 
@@ -141,23 +155,29 @@ function umfrageformular(u) {
   return f;
 }
 
+// Das Wichtigste zuerst: Wer liegt vorne, wer fehlt noch?
+function standkasten(u) {
+  const z = zwischenstand(u), k = el('section', 'ordnung umfrage');
+  k.append(el('h2', '', 'Zwischenstand'), ...werVorne(z));
+  k.append(el('h2', 'fehlt', z.fehlt.length ? `Noch nicht abgestimmt: ${z.fehlt.length} von ${z.alle}` : 'Alle haben abgestimmt'));
+  if (z.fehlt.length) k.append(el('p', '', [...z.fehlt].sort((a, b) => a.localeCompare(b, 'de')).join(', ')));
+  return k;
+}
+
 function ergebnis(u) {
-  const alle = antwortenVon(u), termine = termineVon(u), wer = (t, w) => alle.filter(a => a.werte[t.key] === w).map(a => a.wer).sort((a, b) => a.localeCompare(b, 'de')), zahl = termine.map(t => wer(t, 'ja').length), beste = Math.max(...zahl);
-  const klar = alle.length > 1 && zahl.some(n => n < beste); // sonst gibt es noch keinen Favoriten
-  const ul = themenListe(termine.map(t => {
-    const li = el('li'), ja = wer(t, 'ja'); li.append(el('div', 'w', termintext(t)));
-    if (klar && ja.length === beste) li.append(el('span', 'bis', 'Passt den meisten'));
+  const alle = antwortenVon(u), { vorne } = zwischenstand(u), wer = (t, w) => alle.filter(a => a.werte[t.key] === w).map(a => a.wer).sort((a, b) => a.localeCompare(b, 'de'));
+  if (!alle.length) return [];
+  return [el('h2', '', 'Alle Termine'), themenListe(termineVon(u).map(t => {
+    const erster = vorne.some(v => v.key === t.key), li = el('li', erster ? 'erster' : ''), balken = el('div', 'balken'); balken.setAttribute('aria-hidden', 'true');
+    li.append(el('div', 'w', termintext(t))); if (erster) li.append(el('span', 'bis', vorne.length === 1 ? 'Liegt vorne' : 'Gleichauf vorne'));
+    for (const [w] of PASST) { const n = wer(t, w).length; if (n) { const b = el('span', w); b.style.flexGrow = n; balken.append(b); } } li.append(balken);
     for (const [w, n] of PASST) { const l = wer(t, w); if (l.length) { const m = el('p', 'stimmen'); m.append(el('b', '', `${n}: ${l.length}`), ` (${l.join(', ')})`); li.append(m); } }
     if (!leitet()) return li;
     const r = el('div', 'row');
     if (umf.art === 'nehmen' && umf.key === t.key) { li.append(el('p', '', 'Diesen Tag als Sitzung eintragen? Die Umfrage ist damit beendet.')); r.append(knopf('Ja, eintragen', 'p', () => nimmTermin(u, t)), knopf('Abbrechen', '', () => { umf = {}; zeichne(); })); }
     else r.append(knopf('Diesen Termin nehmen', '', () => { umf = { art: 'nehmen', key: t.key }; zeichne(); }));
     li.append(r); return li;
-  }));
-  const aus = [el('h2', '', !alle.length ? 'Noch keine Antworten' : alle.length === 1 ? 'Bisher eine Antwort' : `Bisher ${alle.length} Antworten`), ...(alle.length ? [ul] : [])];
-  const fehlt = leitet() ? briefdaten().verteiler.filter(n => !alle.some(a => a.wer === n && vollstaendig(u, a))) : [];
-  if (fehlt.length) aus.push(el('p', 'm', 'Antwort fehlt noch: ' + fehlt.join(', ')));
-  return aus;
+  }))];
 }
 
 function umfrageseite() {
@@ -175,7 +195,9 @@ function umfrageseite() {
     umf.werte ??= { ...eigene(u)?.werte }; const f = el('section', 'neu offen'); f.append(el('h2', '', 'Wann passt es dir?'));
     for (const t of termineVon(u)) f.append(el('p', 'frage', termintext(t)), auswahl(termintext(t), PASST, umf.werte[t.key], w => { umf.art = umf.art || 'antwort'; umf.werte[t.key] = w; }));
     const r = el('div', 'row'); r.append(knopf('Antwort senden', 'p', () => sendeAntwort(u))); if (meine) r.append(knopf('Abbrechen', '', () => { umf = {}; zeichne(); })); f.append(r); aus.push(f);
-  } else aus.push(knopf('Meine Antwort ändern', 'text', () => { umf = { art: 'antwort' }; zeichne(); oben(); }));
+  }
+  aus.push(standkasten(u));
+  if (meine && umf.art !== 'antwort') aus.push(knopf('Meine Antwort ändern', 'text', () => { umf = { art: 'antwort' }; zeichne(); oben(); }));
   if (leitet()) { const r = el('div', 'row'); r.append(knopf('Termine bearbeiten', '', () => { umf = { art: 'termine', ort: umfrageort(u), termine: termineVon(u).map(({ am, zeit }) => ({ am, zeit })) }; zeichne(); oben(); }), knopf('Umfrage teilen', '', () => teileUmfrage(u))); aus.push(r); }
   aus.push(...ergebnis(u));
   if (leitet()) {
