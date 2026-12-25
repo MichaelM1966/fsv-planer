@@ -1,5 +1,5 @@
 # FSV Planer
-App des FSV 1966 Zöbingen e.V. für Aufgaben, Infos, Beschlüsse und Sitzungen des Ausschusses.
+App des FSV 1966 Zöbingen e.V. für Aufgaben, Infos und Sitzungen des Ausschusses.
 
 Adresse: https://michaelm1966.github.io/fsv-planer/
 
