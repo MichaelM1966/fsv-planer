@@ -201,5 +201,5 @@ function sitzungsreiter() {
   if (!u) r.append(knopf('Terminumfrage starten', '', () => { const zeit = s?.zeit || letzte()?.zeit || '19:30'; gehe('umfrage'); umf = { art: 'neu', ort: letzte()?.ort ?? '', termine: [1, 2, 3].map(() => ({ am: '', zeit })) }; zeichne(); }));
   if (s) r.append(knopf(`Anwesenheit am ${datum(s.am)}`, '', auf(s)));
   if (alt) r.append(knopf(`Anwesenheit am ${datum(alt.am)}`, '', auf(alt)));
-  return [...aus, el('h2', '', 'Termin und Anwesenheit'), r];
+  return [...aus, el('h2', '', 'Termin und Anwesenheit'), r, knopf('Ämter zuordnen', 'text', async () => { if (!personen) await holePersonen(); amt = {}; gehe('aemter'); })];
 }
