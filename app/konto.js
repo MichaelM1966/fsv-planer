@@ -192,22 +192,23 @@ async function holePersonen() {
 }
 
 async function neuStart(typ) {
-  neu = { art: 'eingabe', typ, was: '', wer: konto.name, bis: '' };
+  neu = { art: 'eingabe', typ, was: '', wer: konto.name, bis: '', ...(typ === 'Thema' && leitet() ? { platz: neu.platz ?? 'vorne' } : {}) };
   if (typ === 'Aufgabe' && !personen) await holePersonen();
   zeichne(); document.querySelector('.neu textarea')?.focus();
 }
 
 async function neuSpeichern() {
-  const { typ, wer, bis } = neu, was = neu.was.trim().replace(/\s*\n\s*/g, ' '), heute = inBerlin(new Date()), info = typ === 'Info', thema = typ === 'Thema';
+  const { typ, wer, bis, platz } = neu, was = neu.was.trim().replace(/\s*\n\s*/g, ' '), heute = inBerlin(new Date()), info = typ === 'Info', thema = typ === 'Thema';
   const fehlt = !was ? (info || thema ? 'Bitte schreib kurz, worum es geht.' : 'Bitte schreib kurz, was zu tun ist.') : bis && bis < heute ? 'Bitte wähle ein Datum ab heute.' : '';
   if (fehlt) { neu.fehler = fehlt; zeichne(); return; }
   const eingabe = { ...neu, fehler: '' }; neu = { art: 'laeuft', typ }; zeichne();
   try {
     await laden(); // damit die nächste Nummer stimmt
     const b = info ? 'I' : thema ? 'P' : 'T', nummer = Math.max(0, ...punkte.map(p => +new RegExp(`^${b}-(\\d{1,5})$`).exec(p.id ?? '')?.[1] || 0)) + 1, id = b + '-' + String(nummer).padStart(2, '0');
-    const fields = { Title: was, field_1: typ, field_2: id, field_7: mitternacht(heute), field_9: `${datum(heute)} ${konto.name}: Angelegt`, ...(bis ? { field_6: mitternacht(bis) } : {}), ...(info ? {} : thema ? { field_3: konto.name } : { field_4: 'offen', ...(wer ? { field_3: wer } : {}) }) };
+    const fields = { Title: was, field_1: typ, field_2: id, field_7: mitternacht(heute), field_9: `${datum(heute)} ${konto.name}: Angelegt${platz === 'vorne' ? '\n' + UNTER1 : ''}`, ...(bis ? { field_6: mitternacht(bis) } : {}), ...(info ? {} : thema ? { field_3: konto.name } : { field_4: 'offen', ...(wer ? { field_3: wer } : {}) }) };
     const da = await graph(EINTRAG.liste + '/items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
-    neu = { art: 'da', typ, nr: da.id, wer };
+    if (platz && platz !== 'vorne') { plan.wohin[da.id] = platz; merkePlan(); }
+    neu = { art: 'da', typ, nr: da.id, wer, platz };
     await laden().catch(zeichne);
   } catch (e) {
     neu = { ...eingabe, fehler: e.status === 403 || e.status === 404 ? 'Dein Konto darf hier nichts anlegen. Bitte melde dich bei der Betreuung.' : 'Das hat nicht geklappt. Es ist nichts eingetragen. Bitte versuche es noch einmal.' }; zeichne();
@@ -245,6 +246,7 @@ function neubereich(typ) {
   else if (thema) t.placeholder = 'Zum Beispiel: Neue Trikots für die Jugend';
   else { const s = el('select'); s.append(...['', ...personen].map(n => { const o = el('option', '', n || 'noch niemand'); o.value = n; return o; })); feld('Wer kümmert sich?', s, 'wer'); }
   if (!thema) { const i = el('input'); i.type = 'date'; i.min = inBerlin(new Date()); feld(info ? 'An welchem Tag? (freiwillig)' : 'Bis wann? (freiwillig)', i, 'bis'); }
+  if (thema && neu.platz) d.append(platzwahl(neu.platz, w => { neu.platz = w; }));
   const r = el('div', 'row'); r.append(knopf('Speichern', 'p', neuSpeichern), knopf('Abbrechen', '', () => { neu = {}; zeichne(); })); d.append(r);
   return d;
 }
@@ -254,6 +256,9 @@ function neubereich(typ) {
 // Aufbau wie in den bisherigen Einladungen: feste Punkte vorne, am Ende „Verschiedenes“ mit a, b, c.
 const VORNE = ['Bericht und Informationen der 1. Vorsitzenden: Sport, Finanzen, Verwaltung', 'Berichte aus den Abteilungen: Fußball, Jugendfußball, Tennis, Breitensport'], LETZTER = 'Verschiedenes', DARUNTER = ['Offene Punkte aus Sitzungsprotokollen'];
 let vorb = {}, plan = { folge: [], wohin: {} }; // wohin: 'klein' = unter Verschiedenes, 'spaeter' = nicht in dieser Sitzung
+// „Unter Punkt 1“ steht beim Eintrag selbst (Zeile im Kommentar), damit es auf jedem Gerät gilt.
+const UNTER1 = 'Platz: Punkt 1', PLAETZE = [['vorne', 'Unter Punkt 1 (1. Vorsitzende)'], ['gross', 'Eigener Tagesordnungspunkt'], ['klein', 'Unter „Verschiedenes“'], ['spaeter', 'Erst in einer späteren Sitzung']];
+const stehtUnter1 = p => p.kommentar.split(/\r?\n/).includes(UNTER1);
 try { plan = { ...plan, ...JSON.parse(speicher.lies('fsv-plan')) }; } catch {}
 const leitet = () => konto.localAccountId === EINTRAG.leitung;
 const topZeilen = s => (s?.ordnung ?? '').split(/\r?\n/).map(z => z.trim()).filter(Boolean);
@@ -265,13 +270,20 @@ const themen = () => punkte.filter(p => p.typ === 'Thema' && (!p.archiv || eben.
 });
 const merkePlan = () => speicher.setze('fsv-plan', JSON.stringify(plan));
 const langesDatum = t => new Date(t + 'T12:00Z').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
-const wohin = p => plan.wohin[p.nr] ?? 'gross';
+const wohin = p => plan.wohin[p.nr] === 'spaeter' ? 'spaeter' : stehtUnter1(p) ? 'vorne' : plan.wohin[p.nr] ?? 'gross';
 const gewaehlt = w => themen().filter(p => !p.archiv && wohin(p) === w);
 const buchstabe = i => i < 26 ? String.fromCharCode(97 + i) : 'z' + buchstabe(i - 26);
 
 function entwurf() {
   const gross = [...VORNE, ...gewaehlt('gross').map(p => p.was.trim()), LETZTER];
-  return [...gross.map((z, i) => `${i + 1}. ${z}`), ...[...DARUNTER, ...gewaehlt('klein').map(p => p.was.trim())].map((z, i) => `${buchstabe(i)}. ${z}`)];
+  const [eins, ...rest] = gross.map((z, i) => `${i + 1}. ${z}`), unter = (w, fest = []) => [...fest, ...gewaehlt(w).map(p => p.was.trim())].map((z, i) => `${buchstabe(i)}. ${z}`);
+  return [eins, ...unter('vorne'), ...rest, ...unter('klein', DARUNTER)];
+}
+
+function platzwahl(wert, tun) {
+  const l = el('label', '', 'Wohin damit?'), w = el('select');
+  w.append(...PLAETZE.map(([k, n]) => { const x = el('option', '', n); x.value = k; return x; }));
+  w.value = wert; w.onchange = () => tun(w.value); l.append(w); return l;
 }
 
 // Zeigt „1. …“ als Hauptpunkte und „a. …“ eingerückt darunter.
@@ -361,9 +373,13 @@ async function speichereThema(p) {
   const was = vorb.was.trim().replace(/\s*\n\s*/g, ' ');
   if (!was) { vorb.fehler = 'Bitte schreib kurz, worum es geht.'; zeichne(); return; }
   const eingabe = vorb; vorb = { art: 'laeuft' }; zeichne();
-  if (eingabe.wohin) { plan.wohin[p.nr] = eingabe.wohin; merkePlan(); }
-  try { if (was !== p.was) await schreibe(p, { Title: was }); vorb = {}; await laden(); zuPunkt(p); }
-  catch (e) { vorb = { ...eingabe, fehler: vorbFehler(e) }; if (e.status === 412) { vorb = { fehler: vorbFehler(e) }; await laden().catch(() => {}); } zeichne(); }
+  const w = eingabe.wohin, vorne = w === 'vorne', neuerPlatz = w && w !== 'spaeter' && vorne !== stehtUnter1(p);
+  const aendern = { ...(was !== p.was ? { Title: was } : {}), ...(neuerPlatz ? { field_9: [...p.kommentar.split(/\r?\n/).filter(z => z && z !== UNTER1), ...(vorne ? [UNTER1] : [])].join('\n') } : {}) };
+  try {
+    if (Object.keys(aendern).length) await schreibe(p, aendern);
+    if (w) { if (vorne) delete plan.wohin[p.nr]; else plan.wohin[p.nr] = w; merkePlan(); }
+    vorb = {}; await laden(); zuPunkt(p);
+  } catch (e) { vorb = { ...eingabe, fehler: vorbFehler(e) }; if (e.status === 412) { vorb = { fehler: vorbFehler(e) }; await laden().catch(() => {}); } zeichne(); }
 }
 
 function schiebe(p, um) {
@@ -400,9 +416,7 @@ function punktseite(p, fertig) {
   const zurueck = () => { vorb = {}; zeichne(); zuPunkt(p); }, f = el('section', 'neu offen');
   const l = el('label', '', 'Worum geht es?'), t = el('textarea'); t.rows = 3; t.maxLength = 255; t.value = vorb.was; t.oninput = () => { vorb.was = t.value; }; l.append(t); f.append(l);
   if (leitet() && !fertig) {
-    const o = el('label', '', 'Wohin damit?'), w = el('select');
-    w.append(...[['gross', 'Eigener Tagesordnungspunkt'], ['klein', 'Unter „Verschiedenes“'], ['spaeter', 'Erst in einer späteren Sitzung']].map(([k, n]) => { const x = el('option', '', n); x.value = k; return x; }));
-    w.value = vorb.wohin ??= wohin(p); w.onchange = () => { vorb.wohin = w.value; }; o.append(w); f.append(o);
+    f.append(platzwahl(vorb.wohin ??= wohin(p), w => { vorb.wohin = w; }));
   }
   const r = el('div', 'row'); r.append(knopf('Speichern', 'p', () => speichereThema(p)), knopf('Abbrechen', '', zurueck)); f.append(r);
   return [knopf('Zurück', 'text', zurueck), el('h2', 'gross', 'Punkt bearbeiten'), vonWem(p), ...vorbMeldung(), f, knopf('Punkt entfernen', 'text', () => { vorb = {}; archiviere(p.nr, true); zuPunkt(p); })];
@@ -415,7 +429,7 @@ function punkteseite() {
   const aus = [knopf('Zurück', 'text', () => gehe('sitzung')), el('h2', 'gross', 'Punkte bearbeiten'), ...vorbMeldung()];
   if (vorb.art === 'laeuft') return aus;
   if (!alle.length) aus.push(el('p', '', fertig ? 'Alle Punkte stehen auf der Tagesordnung.' : 'Noch hat niemand einen Punkt eingetragen.'));
-  else if (leitet() && !fertig) for (const [w, n] of [['gross', 'Eigene Tagesordnungspunkte'], ['klein', 'Unter „Verschiedenes“'], ['spaeter', 'Für später']]) {
+  else if (leitet() && !fertig) for (const [w, n] of [['vorne', 'Unter Punkt 1'], ['gross', 'Eigene Tagesordnungspunkte'], ['klein', 'Unter „Verschiedenes“'], ['spaeter', 'Für später']]) {
     const teil = alle.filter(p => wohin(p) === w), echte = gewaehlt(w); if (!teil.length) continue;
     aus.push(el('h2', '', n), themenListe(teil.map(p => { const i = echte.indexOf(p); return themenzeile(p, i < 0 || w === 'spaeter' ? null : i, echte.length); })));
   } else aus.push(...(fertig ? [el('p', 'm', 'Diese Punkte stehen noch nicht auf der Tagesordnung.')] : []), themenListe(alle.map(p => themenzeile(p))));
