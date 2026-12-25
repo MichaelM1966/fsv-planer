@@ -12,7 +12,10 @@ const offeneUmfrage = () => umfragen().filter(u => !gewaehlterTermin(u)).at(-1);
 const umfrageort = u => /^Ort: (.+)$/m.exec(u.kommentar)?.[1].trim() ?? '';
 const termineVon = u => [...u.kommentar.matchAll(/^Termin: (\d{4}-\d{2}-\d{2})(?: (\d{2}:\d{2}))?\s*$/gm)].map(([, am, zeit = '']) => ({ am, zeit, key: zeit ? `${am} ${zeit}` : am }));
 const antwortenVon = u => punkte.filter(p => p.typ === 'Antwort' && p.id === u.id && !p.archiv).map(p => ({ p, wer: p.wer, werte: Object.fromEntries([...p.kommentar.matchAll(/^(\S+(?: \d{2}:\d{2})?) = (ja|vielleicht|nein)\s*$/gm)].map(m => [m[1], m[2]])) }));
-const meineAntwort = u => antwortenVon(u).find(a => a.wer === konto.name);
+const eigene = u => antwortenVon(u).find(a => a.wer === konto.name);
+// Kommt später ein Termin dazu, gilt die Antwort erst wieder, wenn auch er beantwortet ist.
+const vollstaendig = (u, a) => termineVon(u).every(t => a.werte[t.key]);
+const meineAntwort = u => { const a = eigene(u); return a && vollstaendig(u, a) ? a : undefined; };
 const termintext = t => langesDatum(t.am) + (t.zeit ? ` · ${t.zeit} Uhr` : '');
 const neuerEintrag = fields => graph(EINTRAG.liste + '/items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
 const oben = () => scrollTo(0, 0);
@@ -39,15 +42,31 @@ async function umfTun(tun) {
 }
 const abbruch = satz => Object.assign(new Error(satz), { satz });
 
+const eingetragen = e => [...new Set(e.termine.filter(t => t.am).map(t => (t.am + ' ' + t.zeit).trim()))].sort();
+const ortVon = e => e.ort.replace(/\s+/g, ' ').trim();
+
 const starteUmfrage = () => umfTun(async e => {
-  const heute = inBerlin(new Date()), termine = [...new Set(e.termine.filter(t => t.am).map(t => (t.am + ' ' + t.zeit).trim()))].sort();
+  const heute = inBerlin(new Date()), termine = eingetragen(e);
   if (termine.length < 2) throw abbruch('Bitte trag mindestens zwei Termine ein.');
   if (termine[0].slice(0, 10) < heute) throw abbruch('Bitte wähle nur Tage ab heute.');
   await laden();
   if (offeneUmfrage()) throw abbruch('Es läuft schon eine Umfrage.');
-  const nummer = Math.max(0, ...punkte.map(p => +/^U-(\d{1,5})$/.exec(p.id ?? '')?.[1] || 0)) + 1, ort = e.ort.replace(/\s+/g, ' ').trim();
+  const nummer = Math.max(0, ...punkte.map(p => +/^U-(\d{1,5})$/.exec(p.id ?? '')?.[1] || 0)) + 1, ort = ortVon(e);
   await neuerEintrag({ Title: 'Termin für die nächste Sitzung', field_1: 'Umfrage', field_2: 'U-' + String(nummer).padStart(2, '0'), field_9: [...(ort ? ['Ort: ' + ort] : []), ...termine.map(t => 'Termin: ' + t), `${datum(heute)} ${konto.name}: Angelegt`].join('\n') });
   return { gut: 'Die Umfrage läuft. Wer Erinnerungen eingeschaltet hat, bekommt eine Mitteilung. Teile sie auch in WhatsApp, damit alle sie sehen.' };
+});
+
+// Antworten hängen am Termin selbst. Bei unveränderten Terminen bleiben sie deshalb gültig.
+const aendereTermine = u => umfTun(async e => {
+  const heute = inBerlin(new Date()), termine = eingetragen(e), ort = ortVon(e);
+  if (!termine.length) throw abbruch('Mindestens ein Termin muss stehen bleiben.');
+  await laden();
+  const jetzt = offeneUmfrage(); if (jetzt?.nr !== u.nr) throw abbruch('Die Umfrage ist schon beendet.');
+  const bisher = termineVon(jetzt).map(t => t.key), neu = termine.filter(t => !bisher.includes(t));
+  if (neu.some(t => t.slice(0, 10) < heute)) throw abbruch('Bitte wähle nur Tage ab heute.');
+  const rest = jetzt.kommentar.split('\n').filter(z => z.trim() && !/^(Ort|Termin): /.test(z));
+  await schreibe(jetzt, { field_9: [...(ort ? ['Ort: ' + ort] : []), ...termine.map(t => 'Termin: ' + t), ...rest].join('\n') });
+  return { gut: neu.length && antwortenVon(jetzt).length ? 'Gespeichert. Wer schon geantwortet hat, wird in der App nach den neuen Terminen gefragt.' : 'Gespeichert.' };
 });
 
 const sendeAntwort = u => umfTun(async e => {
@@ -55,7 +74,7 @@ const sendeAntwort = u => umfTun(async e => {
   if (termine.some(t => !e.werte[t.key])) throw abbruch('Bitte antworte bei jedem Termin.');
   await laden();
   if (offeneUmfrage()?.nr !== u.nr) throw abbruch('Die Umfrage ist schon beendet.');
-  const text = termine.map(t => `${t.key} = ${e.werte[t.key]}`).join('\n'), da = meineAntwort(u);
+  const text = termine.map(t => `${t.key} = ${e.werte[t.key]}`).join('\n'), da = eigene(u);
   if (da) await schreibe(da.p, { field_9: text });
   else await neuerEintrag({ Title: 'Antwort von ' + konto.name, field_1: 'Antwort', field_2: u.id, field_3: konto.name, field_9: text });
   return { gut: 'Danke, deine Antwort ist gespeichert.' };
@@ -100,21 +119,24 @@ async function teileUmfrage(u) {
 function umfragekarte() {
   const u = offeneUmfrage(); if (!u) return null;
   const meine = meineAntwort(u), n = antwortenVon(u).length, k = el('section', 'ordnung umfrage'), r = el('div', 'row');
-  k.append(el('h2', '', meine ? 'Terminumfrage' : 'Wann passt es dir?'), el('p', '', meine ? `Du hast geantwortet. Bisher ${n === 1 ? 'eine Antwort' : n + ' Antworten'}.` : `Für die nächste Sitzung stehen ${termineVon(u).length} Termine zur Auswahl.`));
+  const anzahl = termineVon(u).length;
+  k.append(el('h2', '', meine ? 'Terminumfrage' : 'Wann passt es dir?'), el('p', '', !meine && eigene(u) ? 'Es gibt neue Termine. Bitte antworte noch einmal.' : meine ? `Du hast geantwortet. Bisher ${n === 1 ? 'eine Antwort' : n + ' Antworten'}.` : `Für die nächste Sitzung ${anzahl === 1 ? 'steht ein Termin' : `stehen ${anzahl} Termine`} zur Auswahl.`));
   r.append(knopf(meine ? 'Umfrage ansehen' : 'Jetzt antworten', meine ? '' : 'p', () => gehe('umfrage'))); k.append(r);
   return k;
 }
 
-function umfrageformular() {
-  const f = el('section', 'neu offen'); f.append(el('p', '', 'Trag die Termine ein, die zur Auswahl stehen.'));
+// Dasselbe Formular zum Starten und, mit der laufenden Umfrage u, zum Ändern
+function umfrageformular(u) {
+  const f = el('section', 'neu offen'); f.append(el('p', '', u ? 'Ändere, ergänze oder entferne Termine. Antworten zu unveränderten Terminen bleiben erhalten.' : 'Trag die Termine ein, die zur Auswahl stehen.'));
   umf.termine.forEach((t, i) => {
     const z = el('div', 'terminzeile');
     for (const [typ, k, n] of [['date', 'am', `${i + 1}. Termin`], ['time', 'zeit', 'Uhrzeit']]) { const l = el('label', '', n), e = el('input'); e.type = typ; e.value = t[k]; if (k === 'am') e.min = inBerlin(new Date()); e.oninput = () => { t[k] = e.value; }; l.append(e); z.append(l); }
     f.append(z);
+    if (umf.termine.length > 1) { const w = knopf('Termin entfernen', 'text', () => { umf.termine.splice(i, 1); zeichne(); }); w.setAttribute('aria-label', `${i + 1}. Termin entfernen`); f.append(w); }
   });
-  f.append(knopf('Noch ein Termin', 'text', () => { umf.termine.push({ am: '', zeit: umf.termine.at(-1).zeit }); zeichne(); }));
+  f.append(knopf('Noch ein Termin', 'text', () => { umf.termine.push({ am: '', zeit: umf.termine.at(-1)?.zeit ?? '19:30' }); zeichne(); }));
   const l = el('label', '', 'Ort'), o = el('input'); o.maxLength = 255; o.value = umf.ort; o.oninput = () => { umf.ort = o.value; }; l.append(o);
-  const r = el('div', 'row'); r.append(knopf('Umfrage starten', 'p', starteUmfrage), knopf('Abbrechen', '', () => gehe('sitzung'))); f.append(l, r);
+  const r = el('div', 'row'); r.append(...(u ? [knopf('Speichern', 'p', () => aendereTermine(u)), knopf('Abbrechen', '', () => { umf = {}; zeichne(); oben(); })] : [knopf('Umfrage starten', 'p', starteUmfrage), knopf('Abbrechen', '', () => gehe('sitzung'))])); f.append(l, r);
   return f;
 }
 
@@ -131,8 +153,8 @@ function ergebnis(u) {
     li.append(r); return li;
   }));
   const aus = [el('h2', '', !alle.length ? 'Noch keine Antworten' : alle.length === 1 ? 'Bisher eine Antwort' : `Bisher ${alle.length} Antworten`), ...(alle.length ? [ul] : [])];
-  const fehlt = leitet() ? briefdaten().verteiler.filter(n => !alle.some(a => a.wer === n)) : [];
-  if (fehlt.length) aus.push(el('p', 'm', 'Noch keine Antwort: ' + fehlt.join(', ')));
+  const fehlt = leitet() ? briefdaten().verteiler.filter(n => !alle.some(a => a.wer === n && vollstaendig(u, a))) : [];
+  if (fehlt.length) aus.push(el('p', 'm', 'Antwort fehlt noch: ' + fehlt.join(', ')));
   return aus;
 }
 
@@ -144,14 +166,15 @@ function umfrageseite() {
     aus.push(knopf('Rückgängig', 'text', () => terminZurueck(umf.fertig))); return aus;
   }
   if (!u) { aus.push(umf.art === 'neu' && leitet() ? umfrageformular() : el('p', '', 'Gerade läuft keine Umfrage.')); return aus; }
+  if (umf.art === 'termine' && leitet()) { aus.push(umfrageformular(u)); return aus; }
   const meine = meineAntwort(u);
   if (umfrageort(u)) aus.push(el('p', '', 'Ort: ' + umfrageort(u)));
   if (!meine || umf.art === 'antwort') {
-    umf.werte ??= { ...meine?.werte }; const f = el('section', 'neu offen'); f.append(el('h2', '', 'Wann passt es dir?'));
+    umf.werte ??= { ...eigene(u)?.werte }; const f = el('section', 'neu offen'); f.append(el('h2', '', 'Wann passt es dir?'));
     for (const t of termineVon(u)) f.append(el('p', 'frage', termintext(t)), auswahl(termintext(t), PASST, umf.werte[t.key], w => { umf.art = umf.art || 'antwort'; umf.werte[t.key] = w; }));
     const r = el('div', 'row'); r.append(knopf('Antwort senden', 'p', () => sendeAntwort(u))); if (meine) r.append(knopf('Abbrechen', '', () => { umf = {}; zeichne(); })); f.append(r); aus.push(f);
   } else aus.push(knopf('Meine Antwort ändern', 'text', () => { umf = { art: 'antwort' }; zeichne(); oben(); }));
-  if (leitet()) { const r = el('div', 'row'); r.append(knopf('Umfrage teilen', '', () => teileUmfrage(u))); aus.push(r); }
+  if (leitet()) { const r = el('div', 'row'); r.append(knopf('Termine bearbeiten', '', () => { umf = { art: 'termine', ort: umfrageort(u), termine: termineVon(u).map(({ am, zeit }) => ({ am, zeit })) }; zeichne(); oben(); }), knopf('Umfrage teilen', '', () => teileUmfrage(u))); aus.push(r); }
   aus.push(...ergebnis(u));
   if (leitet()) {
     if (umf.art === 'beenden') { const b = el('div', 'box hell', 'Umfrage beenden, ohne einen Termin zu nehmen?'), r = el('div', 'row'); r.append(knopf('Ja, beenden', 'p', () => beendeUmfrage(u)), knopf('Abbrechen', '', () => { umf = {}; zeichne(); })); b.append(r); aus.push(b); }
