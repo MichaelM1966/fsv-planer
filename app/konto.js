@@ -495,7 +495,6 @@ function erledigte(liste) {
   return d;
 }
 
-const beschluss = b => { const li = el('li'); li.append(el('div', 'w', b.was), el('div', 'm', b.seit ? 'vom ' + datum(b.seit) : ''), archivknopf(b)); return li; };
 
 function fehlertext(e) {
   if (e.status === 412 || e.status === 409) return 'Die Aufgabe wurde gerade von jemand anderem geändert. Deine Meldung ist nicht angekommen. Bitte versuche es noch einmal.';
@@ -556,7 +555,7 @@ function zeichne() {
   const gezeigt = punkte.filter(p => p.wer === konto.name && p.typ === 'Aufgabe' && !p.archiv && (offen(p) || meldungen.has(p.nr))).sort(nachDatum);
   $('hi').textContent = 'Hallo ' + konto.name.split(' ')[0];
   $('sub').replaceChildren(...(meine.length ? [el('b', '', meine.length), meine.length === 1 ? ' offene Aufgabe' : ' offene Aufgaben'] : ['Bei dir ist nichts offen. Danke!']));
-  $('nav').replaceChildren(...[['start', 'Start'], ['sitzung', 'Sitzung'], ['alle', 'Aufgaben'], ['infos', 'Infos'], ['beschluesse', 'Beschlüsse']].map(([k, n]) => { const b = knopf(n, '', () => zeige(k)); b.setAttribute('aria-pressed', k === (['punkte', 'umfrage', 'anwesenheit'].includes(tab) ? 'sitzung' : tab)); return b; }));
+  $('nav').replaceChildren(...[['start', 'Start'], ['sitzung', 'Sitzung'], ['alle', 'Aufgaben'], ['infos', 'Infos']].map(([k, n]) => { const b = knopf(n, '', () => zeige(k)); b.setAttribute('aria-pressed', k === (['punkte', 'umfrage', 'anwesenheit'].includes(tab) ? 'sitzung' : tab)); return b; }));
   const infos = punkte.filter(p => istInfo(p) && da(p) && (!vorbei(p) || eben.has(p.nr))).sort((a, b) => nachDatum(a, b) || nachSeit(a, b));
   if (tab === 'start') {
     const liste = (titel, zeilen) => { const u = el('ul'); u.append(...zeilen); return [el('h2', '', titel), u]; };
@@ -576,18 +575,17 @@ function zeichne() {
   if (tab === 'infos') {
     ul.append(...infos.map(p => infozeile(p)));
     if (!ul.children.length) mehr.push(el('p', '', 'Gerade gibt es keine Infos.'));
-  } else if (tab === 'beschluesse') ul.append(...punkte.filter(p => p.typ === 'Beschluss' && da(p)).sort(nachSeit).map(beschluss));
-  else if (tab === 'archiv') {
+  } else if (tab === 'archiv') {
     mehr.push(el('h2', 'gross', 'Archiv'));
-    const drin = punkte.filter(p => (['Aufgabe', 'Beschluss', 'Thema'].includes(p.typ) || istInfo(p)) && (p.archiv || eben.has(p.nr) || (istInfo(p) && vorbei(p)) || erledigtesThema(p))).sort(nachSeit);
-    for (const [t, n] of [['Aufgabe', 'Aufgaben'], ['Beschluss', 'Beschlüsse'], ['Info', 'Infos'], ['Thema', 'Punkte für Sitzungen']]) {
+    const drin = punkte.filter(p => (['Aufgabe', 'Thema'].includes(p.typ) || istInfo(p)) && (p.archiv || eben.has(p.nr) || (istInfo(p) && vorbei(p)) || erledigtesThema(p))).sort(nachSeit);
+    for (const [t, n] of [['Aufgabe', 'Aufgaben'], ['Info', 'Infos'], ['Thema', 'Punkte für Sitzungen']]) {
       const teil = drin.filter(p => p.typ === t); if (!teil.length) continue;
-      const u = el('ul'); u.append(...teil.map(p => t === 'Beschluss' ? beschluss(p) : t === 'Info' ? infozeile(p) : t === 'Thema' ? altesThema(p) : zeile(p, false))); mehr.push(el('h2', '', n), u);
+      const u = el('ul'); u.append(...teil.map(p => t === 'Info' ? infozeile(p) : t === 'Thema' ? altesThema(p) : zeile(p, false))); mehr.push(el('h2', '', n), u);
     }
     if (!drin.length) mehr.push(el('p', '', 'Das Archiv ist leer.'));
   } else ul.append(...alle.map(p => zeile(p, false)));
   if (tab === 'alle') { const fertig = punkte.filter(p => p.typ === 'Aufgabe' && !offen(p) && da(p)).sort(nachSeit); if (fertig.length || sammel.art) mehr.push(erledigte(fertig)); }
-  $('app').replaceChildren(...(['alle', 'infos'].includes(tab) ? [neubereich(tab === 'infos' ? 'Info' : 'Aufgabe')] : []), ...(ul.children.length ? [ul] : []), ...mehr, ...(['alle', 'infos', 'beschluesse'].includes(tab) ? [knopf('Archiv ansehen', 'text', () => { zeige('archiv'); scrollTo(0, 0); })] : []), stand());
+  $('app').replaceChildren(...(['alle', 'infos'].includes(tab) ? [neubereich(tab === 'infos' ? 'Info' : 'Aufgabe')] : []), ...(ul.children.length ? [ul] : []), ...mehr, ...(['alle', 'infos'].includes(tab) ? [knopf('Archiv ansehen', 'text', () => { zeige('archiv'); scrollTo(0, 0); })] : []), stand());
 }
 
 function hinweis(text, knopfText, tun) {

@@ -16,7 +16,7 @@ h1{margin:0;padding-right:150px;font:italic 800 clamp(42px,12.6vw,68px)/.9 var(-
 #sub{margin:14px 0 22px;padding-right:90px;font-weight:600;line-height:1.35}
 #sub b{display:inline-block;margin-right:4px;padding:3px 12px 1px;border-radius:6px;background:var(--gold);color:#111;font:italic 800 32px/1.1 var(--titel);vertical-align:-5px}
 nav{display:flex;gap:6px}
-nav button{flex:auto;min-height:50px;border:0;border-radius:12px 12px 0 0;background:#4c4c4c;color:#fff;padding:0;font:italic 800 clamp(16px,4.9vw,21px)/1 var(--titel);cursor:pointer}
+nav button{flex:auto;min-height:50px;border:0;border-radius:12px 12px 0 0;background:#4c4c4c;color:#fff;padding:0;font:italic 800 clamp(18px,5.4vw,21px)/1 var(--titel);cursor:pointer}
 nav button[aria-pressed=true]{background:var(--gold);color:#111}
 
 main{padding-block:16px 24px}

@@ -2,7 +2,7 @@
  "id": "./",
  "name": "FSV Planer",
  "short_name": "FSV Planer",
- "description": "Aufgaben und Beschlüsse des Ausschusses",
+ "description": "Aufgaben, Infos und Sitzungen des Ausschusses",
  "lang": "de",
  "start_url": "./",
  "scope": "./",
