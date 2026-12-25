@@ -16,7 +16,7 @@ const eigene = u => antwortenVon(u).find(a => a.wer === konto.name);
 // Kommt später ein Termin dazu, gilt die Antwort erst wieder, wenn auch er beantwortet ist.
 const vollstaendig = (u, a) => termineVon(u).every(t => a.werte[t.key]);
 const meineAntwort = u => { const a = eigene(u); return a && vollstaendig(u, a) ? a : undefined; };
-const termintext = t => langesDatum(t.am) + (t.zeit ? ` · ${t.zeit} Uhr` : '');
+const termintext = t => langesDatum(t.am) + (t.zeit ? ` · ${t.zeit}\u00a0Uhr` : '');
 const neuerEintrag = fields => graph(EINTRAG.liste + '/items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
 const oben = () => scrollTo(0, 0);
 
@@ -81,7 +81,7 @@ const sendeAntwort = u => umfTun(async e => {
 });
 
 async function neueSitzung(am, zeit, ort) {
-  const jahr = am.slice(0, 4), nummer = Math.max(0, ...sitzungen.map(x => +/^S-(\d{1,4})$/.exec(x.id)?.[1] || 0)) + 1;
+  const jahr = am.slice(0, 4), nummer = naechsteNummer();
   const titel = `${sitzungen.filter(x => x.gremium === 'Ausschuss' && x.am.startsWith(jahr)).length + 1}. Ausschusssitzung ${jahr}`;
   return graph(EINTRAG.sitzungen + '/items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: { Title: titel, field_1: 'S-' + nummer, field_2: mitternacht(am), field_3: 'Ausschuss', Uhrzeit: zeit || null, Ort: ort || null } }) });
 }
@@ -91,6 +91,7 @@ const nimmTermin = (u, t) => umfTun(async () => {
   const jetzt = offeneUmfrage(); if (jetzt?.nr !== u.nr) throw abbruch('Die Umfrage ist schon beendet.');
   // Gibt es an dem Tag schon eine Sitzung, wird sie genommen. So entsteht auch nach einem Fehler keine zweite.
   const da = sitzungen.find(s => s.gremium === 'Ausschuss' && s.am === t.am), nr = da?.nr ?? (await neueSitzung(t.am, t.zeit, umfrageort(jetzt))).id;
+  if (da && t.zeit && da.zeit !== t.zeit) await graph(`${EINTRAG.sitzungen}/items/${nr}/fields`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'If-Match': da.etag }, body: JSON.stringify({ Uhrzeit: t.zeit }) });
   await schreibe(jetzt, { field_9: `${jetzt.kommentar.trim()}\nSitzung: ${nr} ${t.key}` });
   return { gut: `Die Sitzung am ${termintext(t)} ist eingetragen.`, fertig: { u: u.nr, sitzung: da ? null : nr } };
 });
@@ -141,10 +142,11 @@ function umfrageformular(u) {
 }
 
 function ergebnis(u) {
-  const alle = antwortenVon(u), termine = termineVon(u), wer = (t, w) => alle.filter(a => a.werte[t.key] === w).map(a => a.wer).sort((a, b) => a.localeCompare(b, 'de')), beste = Math.max(...termine.map(t => wer(t, 'ja').length));
+  const alle = antwortenVon(u), termine = termineVon(u), wer = (t, w) => alle.filter(a => a.werte[t.key] === w).map(a => a.wer).sort((a, b) => a.localeCompare(b, 'de')), zahl = termine.map(t => wer(t, 'ja').length), beste = Math.max(...zahl);
+  const klar = alle.length > 1 && zahl.some(n => n < beste); // sonst gibt es noch keinen Favoriten
   const ul = themenListe(termine.map(t => {
     const li = el('li'), ja = wer(t, 'ja'); li.append(el('div', 'w', termintext(t)));
-    if (ja.length && ja.length === beste) li.append(el('span', 'bis', 'Passt den meisten'));
+    if (klar && ja.length === beste) li.append(el('span', 'bis', 'Passt den meisten'));
     for (const [w, n] of PASST) { const l = wer(t, w); if (l.length) { const m = el('p', 'stimmen'); m.append(el('b', '', `${n}: ${l.length}`), ` (${l.join(', ')})`); li.append(m); } }
     if (!leitet()) return li;
     const r = el('div', 'row');

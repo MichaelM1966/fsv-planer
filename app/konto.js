@@ -91,6 +91,8 @@ const letzte = () => sitzungen.filter(s => s.gremium === 'Ausschuss' && s.ort).s
 // Mitternacht in Berlin, so speichert die Liste ein Datum ohne Uhrzeit.
 const mitternacht = t => ['+01:00', '+02:00'].map(z => new Date(`${t}T00:00:00${z}`)).find(d => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Berlin', dateStyle: 'short', timeStyle: 'short' }).format(d) === t + ' 00:00').toISOString();
 
+const naechsteNummer = () => Math.max(0, ...sitzungen.map(x => +/^S-(\d{1,4})$/.exec(x.id)?.[1] || 0)) + 1;
+
 async function speichereTermin() {
   const { am, zeit, vorher } = termin, ort = termin.ort.trim();
   if (!am || am < inBerlin(new Date())) { termin.fehler = 'Bitte wähle ein Datum ab heute.'; zeichne(); return; }
@@ -99,14 +101,14 @@ async function speichereTermin() {
     sitzungen = await holeSitzungen();
     const s = naechste();
     if (s?.etag !== vorher?.etag) { termin = { fehler: 'Die Sitzung wurde gerade von jemand anderem geändert. Bitte schau noch einmal.' }; zeichne(); return; }
-    const jahr = am.slice(0, 4), nummer = Math.max(0, ...sitzungen.map(x => +/^S-(\d{1,4})$/.exec(x.id)?.[1] || 0)) + 1;
+    const jahr = am.slice(0, 4), nummer = naechsteNummer();
     const titel = `${sitzungen.filter(x => x !== s && x.gremium === 'Ausschuss' && x.am.startsWith(jahr)).length + 1}. Ausschusssitzung ${jahr}`;
     const felder = { field_2: mitternacht(am), Uhrzeit: zeit || null, Ort: ort || null }, senden = (url, method, body, mehr) => graph(url, { method, headers: { 'Content-Type': 'application/json', ...mehr }, body: JSON.stringify(body) });
     if (s) await senden(`${EINTRAG.sitzungen}/items/${s.nr}/fields`, 'PATCH', s.am.startsWith(jahr) ? felder : { ...felder, Title: titel }, { 'If-Match': s.etag });
     else await senden(`${EINTRAG.sitzungen}/items`, 'POST', { fields: { ...felder, Title: titel, field_1: 'S-' + nummer, field_3: 'Ausschuss' } });
     sitzungen = await holeSitzungen(); termin = { gut: true };
   } catch (e) {
-    termin = { art: 'eingabe', am, zeit, ort, vorher, fehler: e.status === 403 || e.status === 404 ? 'Dein Konto darf hier nichts eintragen. Bitte melde dich bei der Betreuung.' : 'Das hat nicht geklappt. Die Sitzung ist nicht eingetragen. Bitte versuche es noch einmal.' };
+    termin = { art: 'eingabe', am, zeit, ort, vorher, fehler: e.status === 403 || e.status === 404 ? 'Dein Konto darf hier nichts eintragen. Bitte melde dich beim Vorstand Sport.' : 'Das hat nicht geklappt. Die Sitzung ist nicht eingetragen. Bitte versuche es noch einmal.' };
   }
   zeichne();
 }
@@ -139,6 +141,8 @@ async function holeTerminZurueck() {
   try {
     await laden();
     await zaehleUm(zaehlung(weg.s.titel), 1).catch(() => {});
+    // Die Liste lässt jede Nummer nur einmal zu. Ist sie inzwischen vergeben, bekommt die Sitzung die nächste freie.
+    if (sitzungen.some(x => x.id === weg.fields.field_1)) weg.fields.field_1 = 'S-' + naechsteNummer();
     const neuer = await graph(`${EINTRAG.sitzungen}/items`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: weg.fields }) });
     // Kam der Termin aus einer Umfrage, zeigt sie wieder auf die Sitzung.
     const u = umfragen().find(x => gewaehlterTermin(x)?.[1] === weg.s.nr);
@@ -177,7 +181,7 @@ function terminkarte() {
   if (s) {
     const tage = Math.round((Date.parse(s.am) - Date.parse(inBerlin(new Date()))) / 864e5);
     k.append(el('p', 'wann', new Date(s.am + 'T12:00Z').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })));
-    const wo = [s.zeit && s.zeit + ' Uhr', s.ort].filter(Boolean).join(' · ');
+    const wo = [s.zeit && s.zeit + '\u00a0Uhr', s.ort].filter(Boolean).join(' · ');
     if (wo) k.append(el('p', 'wo', wo));
     k.append(el('p', '', tage === 0 ? 'Heute!' : tage === 1 ? 'Morgen!' : `Noch ${tage} Tage`));
     const danach = sitzungen.filter(x => x.gremium === 'Ausschuss' && x.am > s.am).sort((a, b) => a.am.localeCompare(b.am))[0];
@@ -209,7 +213,7 @@ async function archiviere(nr, wert) {
   catch (e) { eben.set(nr, { art: 'fehler', text: archivfehler(e) }); zeichne(); }
 }
 
-const archivfehler = e => e.status === 403 || e.status === 404 ? 'Dein Konto darf hier nichts ändern. Bitte melde dich bei der Betreuung.' : 'Das hat nicht geklappt. Bitte versuche es noch einmal.';
+const archivfehler = e => e.status === 403 || e.status === 404 ? 'Dein Konto darf hier nichts ändern. Bitte melde dich beim Vorstand Sport.' : 'Das hat nicht geklappt. Bitte versuche es noch einmal.';
 
 async function archiviereViele(nummern, wert) {
   const rest = [...nummern], gut = []; let fehler = 0;
@@ -265,7 +269,7 @@ async function neuSpeichern() {
     neu = { art: 'da', typ, nr: da.id, wer, platz };
     await laden().catch(zeichne);
   } catch (e) {
-    neu = { ...eingabe, fehler: e.status === 403 || e.status === 404 ? 'Dein Konto darf hier nichts anlegen. Bitte melde dich bei der Betreuung.' : 'Das hat nicht geklappt. Es ist nichts eingetragen. Bitte versuche es noch einmal.' }; zeichne();
+    neu = { ...eingabe, fehler: e.status === 403 || e.status === 404 ? 'Dein Konto darf hier nichts anlegen. Bitte melde dich beim Vorstand Sport.' : 'Das hat nicht geklappt. Es ist nichts eingetragen. Bitte versuche es noch einmal.' }; zeichne();
   }
 }
 
@@ -317,7 +321,8 @@ try { plan = { ...plan, ...JSON.parse(speicher.lies('fsv-plan')) }; } catch {}
 const leitet = () => konto.localAccountId === EINTRAG.leitung;
 const topZeilen = s => (s?.ordnung ?? '').split(/\r?\n/).map(z => z.trim()).filter(Boolean);
 const ohneNummer = z => z.replace(/^(\d+|[a-z]+)\. /, '');
-const vergebenAn = p => (sitzungen ?? []).find(s => topZeilen(s).map(ohneNummer).includes(p.was.trim()));
+// Ein neuer Punkt mit demselben Wortlaut wie in einer früheren Sitzung ist nicht vergeben, deshalb zählt das Datum mit.
+const vergebenAn = p => (sitzungen ?? []).find(s => s.am >= p.seit && topZeilen(s).map(ohneNummer).includes(p.was.trim()));
 const themen = () => punkte.filter(p => p.typ === 'Thema' && (!p.archiv || eben.has(p.nr)) && !vergebenAn(p)).sort((a, b) => {
   const i = x => { const n = plan.folge.indexOf(x.nr); return n < 0 ? 1e9 : n; };
   return i(a) - i(b) || +a.nr - +b.nr;
@@ -414,7 +419,7 @@ function einladungsbereich(s) {
   d.append(r, u); return d;
 }
 
-const vorbFehler = e => e.status === 412 ? 'Das wurde gerade von jemand anderem geändert. Bitte schau noch einmal.' : e.status === 403 || e.status === 404 ? 'Dein Konto darf hier nichts ändern. Bitte melde dich bei der Betreuung.' : 'Das hat nicht geklappt. Bitte versuche es noch einmal.';
+const vorbFehler = e => e.status === 412 ? 'Das wurde gerade von jemand anderem geändert. Bitte schau noch einmal.' : e.status === 403 || e.status === 404 ? 'Dein Konto darf hier nichts ändern. Bitte melde dich beim Vorstand Sport.' : 'Das hat nicht geklappt. Bitte versuche es noch einmal.';
 
 async function setzeOrdnung(s, zeilen) {
   vorb = { art: 'laeuft' }; zeichne();
@@ -492,8 +497,8 @@ function punkteseite() {
 }
 
 function vorbereiten() {
-  const s = sitzungen && naechste(), aus = [el('h2', 'gross', 'Sitzung vorbereiten')];
-  aus.push(el('p', '', s ? [langesDatum(s.am), s.zeit && s.zeit + ' Uhr', s.ort].filter(Boolean).join(' · ') : 'Keine Sitzung geplant. Punkte kannst du trotzdem schon sammeln.'));
+  const s = sitzungen && naechste(), aus = [el('h2', 'gross', topZeilen(s).length ? 'Nächste Sitzung' : 'Sitzung vorbereiten')];
+  aus.push(el('p', '', s ? [langesDatum(s.am), s.zeit && s.zeit + '\u00a0Uhr', s.ort].filter(Boolean).join(' · ') : 'Keine Sitzung geplant. Punkte kannst du trotzdem schon sammeln.'));
   if (s && plan.sitzung !== s.nr) { // Neue Sitzung: Was zurückgestellt war, ist wieder dabei.
     if (plan.sitzung) plan.wohin = Object.fromEntries(Object.entries(plan.wohin).filter(([, w]) => w !== 'spaeter'));
     plan.sitzung = s.nr; merkePlan();
@@ -567,7 +572,7 @@ function erledigte(liste) {
 
 function fehlertext(e) {
   if (e.status === 412 || e.status === 409) return 'Die Aufgabe wurde gerade von jemand anderem geändert. Deine Meldung ist nicht angekommen. Bitte versuche es noch einmal.';
-  if (e.status === 403 || e.status === 404) return 'Dein Konto darf hier nichts eintragen. Deine Meldung ist nicht angekommen. Bitte melde dich bei der Betreuung.';
+  if (e.status === 403 || e.status === 404) return 'Dein Konto darf hier nichts eintragen. Deine Meldung ist nicht angekommen. Bitte melde dich beim Vorstand Sport.';
   return 'Das hat nicht geklappt. Deine Meldung ist nicht angekommen. Bitte prüfe dein Internet.';
 }
 
@@ -606,8 +611,21 @@ function zeile(p, meine) {
   return li;
 }
 
+// Die Zurück-Taste am Handy führt eine Seite zurück, statt die App zu schließen. pfad = die Seiten im Verlauf.
+const pfad = ['start'], EBENE = { start: 0, archiv: 2, punkte: 2, umfrage: 2, anwesenheit: 2, aemter: 2 }, ebene = k => EBENE[k] ?? 1;
+function merkeSeite(k) {
+  const da = pfad.lastIndexOf(k), n = pfad.length - 1;
+  if (da === n) return;
+  if (da >= 0) { pfad.length = da + 1; history.go(da - n); return; }
+  if (ebene(k) > ebene(pfad[n])) { pfad.push(k); history.pushState({ n: n + 1 }, ''); } else pfad[n] = k;
+}
+addEventListener('popstate', e => {
+  const n = e.state?.n ?? 0; if (!geladen || n >= pfad.length) return;
+  pfad.length = n + 1; if (pfad[n] !== tab) { zeige(pfad[n]); scrollTo(0, 0); }
+});
+
 function zeige(k) {
-  tab = k; eben.clear(); if (vorb.art !== 'laeuft') vorb = {}; if (sammel.art !== 'laeuft') sammel = {};
+  merkeSeite(k); tab = k; if (termin.art !== 'laeuft' && !termin.weg) termin = {}; eben.clear(); if (vorb.art !== 'laeuft') vorb = {}; if (sammel.art !== 'laeuft') sammel = {};
   if (neu.art !== 'laeuft') neu = {};
   if (umf.art !== 'laeuft') umf = {}; if (anw.art !== 'laeuft') anw = {}; if (amt.art !== 'laeuft') amt = {};
   zeichne();
@@ -664,7 +682,7 @@ function hinweis(text, knopfText, tun) {
 
 const ladeOderSage = () => laden().catch(e => {
   if (geladen) return; // der alte Stand bleibt mit Uhrzeit stehen
-  hinweis(e.status === 403 || e.status === 404 ? 'Dein Konto hat noch keinen Zugriff auf die Aufgaben. Bitte melde dich bei der Betreuung.' : 'Die Aufgaben konnten nicht geladen werden. Bitte prüfe dein Internet.', 'Noch einmal versuchen', ladeOderSage);
+  hinweis(e.status === 403 || e.status === 404 ? 'Dein Konto hat noch keinen Zugriff auf die Aufgaben. Bitte melde dich beim Vorstand Sport.' : 'Die Aufgaben konnten nicht geladen werden. Bitte prüfe dein Internet.', 'Noch einmal versuchen', ladeOderSage);
 });
 
 // Erinnerungen: Das Gerät meldet sich beim Browser an, die Anmeldung steht in der Liste „FSV Push“.
@@ -754,6 +772,7 @@ async function start() {
   konto = antwort?.account ?? (mail ? konten.find(k => k.username.toLowerCase() === mail.toLowerCase()) : konten[0]);
   if (!konto) { hinweis('Bitte melde dich einmal mit deinem Vereinskonto an.', 'Anmelden', () => msalApp.loginRedirect({ scopes: RECHTE, ...(mail ? { loginHint: mail } : {}) })); return; }
   speicher.setze('fsv-mail', konto.username);
+  history.replaceState({ n: 0 }, '');
   await ladeOderSage();
   pushStart();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !termin.art && !sammel.art && !neu.art && !vorb.art && !umf.art && !anw.art && !amt.art && ![...eben.values(), ...meldungen.values()].some(x => ['laeuft', 'hilfe'].includes(x.art))) ladeOderSage(); });
