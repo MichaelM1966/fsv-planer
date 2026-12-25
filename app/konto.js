@@ -421,7 +421,7 @@ function punkteseite() {
 }
 
 function vorbereiten() {
-  const s = sitzungen && naechste(), aus = [knopf('Zurück', 'text', () => gehe('start')), el('h2', 'gross', 'Sitzung vorbereiten')];
+  const s = sitzungen && naechste(), aus = [el('h2', 'gross', 'Sitzung vorbereiten')];
   aus.push(el('p', '', s ? [langesDatum(s.am), s.zeit && s.zeit + ' Uhr', s.ort].filter(Boolean).join(' · ') : 'Es ist noch keine Sitzung eingetragen. Punkte kannst du trotzdem schon sammeln.'));
   if (s && plan.sitzung !== s.nr) { // Neue Sitzung: Was zurückgestellt war, ist wieder dabei.
     if (plan.sitzung) plan.wohin = Object.fromEntries(Object.entries(plan.wohin).filter(([, w]) => w !== 'spaeter'));
@@ -553,7 +553,7 @@ function zeichne() {
   const gezeigt = punkte.filter(p => p.wer === konto.name && p.typ === 'Aufgabe' && !p.archiv && (offen(p) || meldungen.has(p.nr))).sort(nachDatum);
   $('hi').textContent = 'Hallo ' + konto.name.split(' ')[0];
   $('sub').replaceChildren(...(meine.length ? [el('b', '', meine.length), meine.length === 1 ? ' offene Aufgabe' : ' offene Aufgaben'] : ['Bei dir ist nichts offen. Danke!']));
-  $('nav').replaceChildren(...[['start', 'Start'], ['alle', 'Alle'], ['infos', 'Infos'], ['beschluesse', 'Beschlüsse']].map(([k, n]) => { const b = knopf(n, '', () => zeige(k)); b.setAttribute('aria-pressed', k === (['sitzung', 'punkte'].includes(tab) ? 'start' : tab)); return b; }));
+  $('nav').replaceChildren(...[['start', 'Start'], ['sitzung', 'Sitzung'], ['alle', 'Alle'], ['infos', 'Infos'], ['beschluesse', 'Beschlüsse']].map(([k, n]) => { const b = knopf(n, '', () => zeige(k)); b.setAttribute('aria-pressed', k === (tab === 'punkte' ? 'sitzung' : tab)); return b; }));
   const infos = punkte.filter(p => istInfo(p) && da(p) && (!vorbei(p) || eben.has(p.nr))).sort((a, b) => nachDatum(a, b) || nachSeit(a, b));
   if (tab === 'start') {
     const liste = (titel, zeilen) => { const u = el('ul'); u.append(...zeilen); return [el('h2', '', titel), u]; };
