@@ -111,11 +111,62 @@ async function speichereTermin() {
   zeichne();
 }
 
+// Termin löschen: nur die Leitung und nur Sitzungen ab heute. „Rückgängig“ legt den Eintrag mit denselben Angaben neu an.
+const kommende = () => sitzungen.filter(x => x.gremium === 'Ausschuss' && x.am >= inBerlin(new Date())).sort((a, b) => a.am.localeCompare(b.am));
+const zaehlung = titel => { const m = /^(\d+)(\. Ausschusssitzung (\d{4}))$/.exec(titel); return m && { n: +m[1], rest: m[2] }; };
+
+// Die Nummer im Titel steht in der Einladung. Fällt eine Sitzung weg, rücken die späteren nach.
+async function zaehleUm(ab, um) {
+  if (!ab) return;
+  for (const x of sitzungen) { const z = zaehlung(x.titel); if (z?.rest === ab.rest && z.n >= ab.n) await graph(`${EINTRAG.sitzungen}/items/${x.nr}/fields`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'If-Match': x.etag }, body: JSON.stringify({ Title: z.n + um + z.rest }) }); }
+}
+
+async function loescheTermin(s) {
+  termin = { art: 'laeuft' }; zeichne();
+  try {
+    const voll = await graph(`${EINTRAG.sitzungen}/items/${s.nr}?$expand=fields`);
+    if (voll.eTag !== s.etag) throw Object.assign(new Error(), { status: 412 });
+    await graph(`${EINTRAG.sitzungen}/items/${s.nr}`, { method: 'DELETE', headers: { 'If-Match': s.etag } });
+    const fields = Object.fromEntries(Object.entries(voll.fields).filter(([k, v]) => v != null && /^(Title|field_\d+|Uhrzeit|Ort|Tagesordnung|AnwesendNamen)$/.test(k)));
+    termin = { weg: { s, fields } };
+    sitzungen = sitzungen.filter(x => x.nr !== s.nr); await zaehleUm(zaehlung(s.titel), -1).catch(() => {});
+    await laden().catch(zeichne);
+  } catch (e) { await laden().catch(() => {}); termin = { fehler: e.status === 412 || e.status === 404 ? 'Die Sitzung wurde gerade von jemand anderem geändert. Bitte schau noch einmal.' : vorbFehler(e) }; zeichne(); }
+}
+
+async function holeTerminZurueck() {
+  const { weg } = termin; termin = { art: 'laeuft' }; zeichne();
+  try {
+    await laden();
+    await zaehleUm(zaehlung(weg.s.titel), 1).catch(() => {});
+    const neuer = await graph(`${EINTRAG.sitzungen}/items`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields: weg.fields }) });
+    // Kam der Termin aus einer Umfrage, zeigt sie wieder auf die Sitzung.
+    const u = umfragen().find(x => gewaehlterTermin(x)?.[1] === weg.s.nr);
+    if (u) await schreibe(u, { field_9: u.kommentar.replace(`Sitzung: ${weg.s.nr} `, `Sitzung: ${neuer.id} `) }).catch(() => {});
+    termin = { zurueck: true }; await laden().catch(zeichne);
+  } catch (e) { termin = { weg, fehler: vorbFehler(e) }; zeichne(); }
+}
+
+function loeschfrage() {
+  const d = el('div'), r = el('div', 'row'), s = termin.nr ? sitzungen.find(x => x.nr === termin.nr) : null, ab = () => { termin = {}; zeichne(); };
+  if (!s) {
+    d.append(el('p', 'wo', 'Welche Sitzung möchtest du löschen?'));
+    r.append(...kommende().map(x => knopf(termintext(x), '', () => { termin = { art: 'loeschen', nr: x.nr }; zeichne(); })), knopf('Abbrechen', '', ab));
+  } else {
+    d.append(el('p', 'wo', 'Diese Sitzung löschen?'), el('p', '', termintext(s) + (s.ort ? ' · ' + s.ort : '')));
+    if (topZeilen(s).length) d.append(el('p', '', 'Die freigegebene Tagesordnung wird mit gelöscht. Die eingereichten Punkte bleiben erhalten.'));
+    r.append(knopf('Ja, löschen', 'p', () => loescheTermin(s)), knopf('Abbrechen', '', ab));
+  }
+  d.append(r); return d;
+}
+
 function terminkarte() {
   const s = naechste(), k = el('section', 'termin');
   k.append(el('h2', '', 'Nächste Sitzung'));
-  if (termin.art === 'laeuft') { k.append(el('p', '', 'Wird eingetragen …')); return k; }
+  if (termin.art === 'laeuft') { k.append(el('p', '', 'Einen Moment …')); return k; }
   if (termin.fehler) { const f = el('p', 'warnung', termin.fehler); f.setAttribute('role', 'alert'); k.append(f); }
+  if (termin.art === 'loeschen') { k.append(loeschfrage()); return k; }
+  if (termin.weg) { const g = el('p', 'wo', `Die Sitzung am ${termintext(termin.weg.s)} ist gelöscht.`); g.setAttribute('role', 'status'); k.append(g, knopf('Rückgängig', 'text', holeTerminZurueck)); }
   if (termin.art === 'eingabe') {
     const feld = (name, typ, k) => { const l = el('label', '', name), i = el('input'); i.type = typ; i.value = termin[k]; i.oninput = () => { termin[k] = i.value; }; l.append(i); return [l, i]; };
     const [d, tagfeld] = feld('Datum', 'date', 'am'), [z] = feld('Uhrzeit', 'time', 'zeit'), [o, ortfeld] = feld('Ort', 'text', 'ort');
@@ -133,10 +184,13 @@ function terminkarte() {
     if (danach) k.append(el('p', '', 'Danach: ' + termintext(danach)));
   } else k.append(el('p', '', 'Es ist noch keine Sitzung eingetragen.'));
   if (termin.gut) { const g = el('p', '', 'Die Sitzung ist eingetragen. Danke!'); g.setAttribute('role', 'status'); k.append(g); }
+  if (termin.zurueck) { const g = el('p', '', 'Die Sitzung ist wieder da.'); g.setAttribute('role', 'status'); k.append(g); }
   const n = themen().filter(p => !p.archiv).length, z = el('div', 'row');
   z.append(knopf(topZeilen(s).length ? 'Tagesordnung ansehen' : 'Sitzung vorbereiten' + (n ? ` (${n} ${n === 1 ? 'Punkt' : 'Punkte'})` : ''), 'p', () => { zeige('sitzung'); scrollTo(0, 0); }));
   k.append(z);
-  k.append(knopf(s ? 'Sitzung ändern' : 'Sitzung eintragen', 'text', () => { termin = { art: 'eingabe', am: s?.am ?? '', zeit: s?.zeit ?? '', ort: (s ?? letzte())?.ort ?? '', vorher: s }; zeichne(); document.querySelector('.termin input').focus(); }));
+  const links = el('div', 'links'); k.append(links);
+  links.append(knopf(s ? 'Sitzung ändern' : 'Sitzung eintragen', 'text', () => { termin = { art: 'eingabe', am: s?.am ?? '', zeit: s?.zeit ?? '', ort: (s ?? letzte())?.ort ?? '', vorher: s }; zeichne(); document.querySelector('.termin input').focus(); }));
+  if (s && leitet()) links.append(knopf('Sitzung löschen', 'text', () => { const k = kommende(); termin = { art: 'loeschen', nr: k.length === 1 ? k[0].nr : null }; zeichne(); }));
   return k;
 }
 
