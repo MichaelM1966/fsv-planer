@@ -359,7 +359,8 @@ async function speichereThema(p) {
   const was = vorb.was.trim().replace(/\s*\n\s*/g, ' ');
   if (!was) { vorb.fehler = 'Bitte schreib kurz, worum es geht.'; zeichne(); return; }
   const eingabe = vorb; vorb = { art: 'laeuft' }; zeichne();
-  try { await schreibe(p, { Title: was }); vorb = {}; await laden(); }
+  if (eingabe.wohin) { plan.wohin[p.nr] = eingabe.wohin; merkePlan(); }
+  try { if (was !== p.was) await schreibe(p, { Title: was }); vorb = {}; await laden(); zuPunkt(p); }
   catch (e) { vorb = { ...eingabe, fehler: vorbFehler(e) }; if (e.status === 412) { vorb = { fehler: vorbFehler(e) }; await laden().catch(() => {}); } zeichne(); }
 }
 
@@ -369,57 +370,87 @@ function schiebe(p, um) {
   const li = document.querySelector(`[data-nr="${p.nr}"]`), b = li?.querySelectorAll('.pfeil'); [...(b ?? [])].sort((x, y) => (x.dataset.um == um ? 0 : 1) - (y.dataset.um == um ? 0 : 1)).find(x => !x.disabled)?.focus();
 }
 
+const gehe = k => { zeige(k); scrollTo(0, 0); };
+const zuPunkt = p => document.querySelector(`[data-nr="${p.nr}"]`)?.scrollIntoView({ block: 'center' });
+const vonWem = p => el('div', 'm', 'von ' + (p.wer || 'unbekannt'));
+const darfThema = p => leitet() || p.wer === konto.name;
+
 function themenzeile(p, stelle, anzahl) {
-  const li = el('li'); li.dataset.nr = p.nr;
-  if (vorb.art === 'aendern' && vorb.nr === p.nr) {
-    const l = el('label', '', 'Punkt ändern'), t = el('textarea'); t.rows = 2; t.maxLength = 255; t.value = vorb.was; t.oninput = () => { vorb.was = t.value; }; l.append(t);
-    const r = el('div', 'row'); r.append(knopf('Speichern', 'p', () => speichereThema(p)), knopf('Abbrechen', '', () => { vorb = {}; zeichne(); })); li.append(l, r); return li;
-  }
-  li.append(el('div', 'w', p.was), el('div', 'm', 'von ' + (p.wer || 'unbekannt')));
-  const darf = leitet() || p.wer === konto.name, r = el('div', 'links');
+  const li = el('li'), r = el('div', 'links'); li.dataset.nr = p.nr; li.append(el('div', 'w', p.was), vonWem(p));
+  if (eben.has(p.nr)) { li.append(archivknopf(p, 'Entfernen', 'Der Punkt ist entfernt und liegt im Archiv.')); return li; }
   if (stelle != null && anzahl > 1) for (const [um, z, n] of [[-1, '↑', 'nach oben'], [1, '↓', 'nach unten']]) {
     const b = knopf(z, 'pfeil', () => schiebe(p, um)); b.dataset.um = um; b.disabled = stelle + um < 0 || stelle + um >= anzahl; b.setAttribute('aria-label', `„${p.was}“ ${n}`); r.append(b);
   }
-  if (darf && !p.archiv) r.append(knopf('Ändern', 'text', () => { vorb = { art: 'aendern', nr: p.nr, was: p.was }; zeichne(); document.querySelector('li textarea').focus(); }));
-  if (darf || eben.has(p.nr)) r.append(archivknopf(p, 'Entfernen', 'Der Punkt ist entfernt und liegt im Archiv.'));
-  if (stelle !== undefined && !p.archiv) {
-    const l = el('label', 'wohin', 'Wohin damit?'), w = el('select');
-    w.append(...[['gross', 'Eigener Tagesordnungspunkt'], ['klein', 'Unter „Verschiedenes“'], ['spaeter', 'Erst in einer späteren Sitzung']].map(([k, n]) => { const o = el('option', '', n); o.value = k; return o; }));
-    w.value = wohin(p); w.onchange = () => { plan.wohin[p.nr] = w.value; merkePlan(); zeichne(); document.querySelector(`[data-nr="${p.nr}"] select`)?.focus(); }; l.append(w); li.append(l);
-  }
+  if (darfThema(p)) { const b = knopf('Bearbeiten', 'text', () => { vorb = { art: 'aendern', nr: p.nr, was: p.was }; zeichne(); scrollTo(0, 0); }); b.setAttribute('aria-label', `„${p.was}“ bearbeiten`); r.append(b); }
   if (r.childNodes.length) li.append(r);
   return li;
 }
 
+const themenListe = zeilen => { const u = el('ul'); u.append(...zeilen); return u; };
+function vorbMeldung() { // Fehler oder „Einen Moment …“, beides oben auf der Seite
+  if (vorb.art === 'laeuft') return [el('div', 'box', 'Einen Moment …')];
+  if (!vorb.fehler) return [];
+  const f = el('p', 'warnung', vorb.fehler); f.setAttribute('role', 'alert'); return [f];
+}
+
+// Eigene Seite für einen einzelnen Punkt
+function punktseite(p, fertig) {
+  const zurueck = () => { vorb = {}; zeichne(); zuPunkt(p); }, f = el('section', 'neu offen');
+  const l = el('label', '', 'Worum geht es?'), t = el('textarea'); t.rows = 3; t.maxLength = 255; t.value = vorb.was; t.oninput = () => { vorb.was = t.value; }; l.append(t); f.append(l);
+  if (leitet() && !fertig) {
+    const o = el('label', '', 'Wohin damit?'), w = el('select');
+    w.append(...[['gross', 'Eigener Tagesordnungspunkt'], ['klein', 'Unter „Verschiedenes“'], ['spaeter', 'Erst in einer späteren Sitzung']].map(([k, n]) => { const x = el('option', '', n); x.value = k; return x; }));
+    w.value = vorb.wohin ??= wohin(p); w.onchange = () => { vorb.wohin = w.value; }; o.append(w); f.append(o);
+  }
+  const r = el('div', 'row'); r.append(knopf('Speichern', 'p', () => speichereThema(p)), knopf('Abbrechen', '', zurueck)); f.append(r);
+  return [knopf('Zurück', 'text', zurueck), el('h2', 'gross', 'Punkt bearbeiten'), vonWem(p), ...vorbMeldung(), f, knopf('Punkt entfernen', 'text', () => { vorb = {}; archiviere(p.nr, true); zuPunkt(p); })];
+}
+
+// Eigene Seite zum Ordnen und Bearbeiten, damit „Sitzung vorbereiten“ kurz bleibt
+function punkteseite() {
+  const s = sitzungen && naechste(), alle = themen(), fertig = !!topZeilen(s).length, dieser = vorb.art === 'aendern' && alle.find(p => p.nr === vorb.nr);
+  if (dieser) return punktseite(dieser, fertig);
+  const aus = [knopf('Zurück', 'text', () => gehe('sitzung')), el('h2', 'gross', 'Punkte bearbeiten'), ...vorbMeldung()];
+  if (vorb.art === 'laeuft') return aus;
+  if (!alle.length) aus.push(el('p', '', fertig ? 'Alle Punkte stehen auf der Tagesordnung.' : 'Noch hat niemand einen Punkt eingetragen.'));
+  else if (leitet() && !fertig) for (const [w, n] of [['gross', 'Eigene Tagesordnungspunkte'], ['klein', 'Unter „Verschiedenes“'], ['spaeter', 'Für später']]) {
+    const teil = alle.filter(p => wohin(p) === w), echte = gewaehlt(w); if (!teil.length) continue;
+    aus.push(el('h2', '', n), themenListe(teil.map(p => { const i = echte.indexOf(p); return themenzeile(p, i < 0 || w === 'spaeter' ? null : i, echte.length); })));
+  } else aus.push(...(fertig ? [el('p', 'm', 'Diese Punkte stehen noch nicht auf der Tagesordnung.')] : []), themenListe(alle.map(p => themenzeile(p))));
+  return aus;
+}
+
 function vorbereiten() {
-  const s = sitzungen && naechste(), alle = themen(), aus = [knopf('Zurück', 'text', () => { zeige('start'); scrollTo(0, 0); }), el('h2', 'gross', 'Sitzung vorbereiten')];
-  const ul = zeilen => { const u = el('ul'); u.append(...zeilen); return u; };
+  const s = sitzungen && naechste(), aus = [knopf('Zurück', 'text', () => gehe('start')), el('h2', 'gross', 'Sitzung vorbereiten')];
   aus.push(el('p', '', s ? [langesDatum(s.am), s.zeit && s.zeit + ' Uhr', s.ort].filter(Boolean).join(' · ') : 'Es ist noch keine Sitzung eingetragen. Punkte kannst du trotzdem schon sammeln.'));
   if (s && plan.sitzung !== s.nr) { // Neue Sitzung: Was zurückgestellt war, ist wieder dabei.
     if (plan.sitzung) plan.wohin = Object.fromEntries(Object.entries(plan.wohin).filter(([, w]) => w !== 'spaeter'));
     plan.sitzung = s.nr; merkePlan();
   }
-  if (vorb.fehler) { const f = el('p', 'warnung', vorb.fehler); f.setAttribute('role', 'alert'); aus.push(f); }
-  if (vorb.art === 'laeuft') { aus.push(el('div', 'box', 'Einen Moment …')); return aus; }
-  const fertig = !!topZeilen(s).length;
+  aus.push(...vorbMeldung());
+  if (vorb.art === 'laeuft') return aus;
+  const fertig = !!topZeilen(s).length, alle = themen().filter(p => !p.archiv), bearbeiten = n => knopf(n, '', () => gehe('punkte'));
   if (fertig) {
     const k = el('section', 'ordnung'); k.append(el('h2', '', 'Tagesordnung'), ordnungsliste(topZeilen(s)));
     if (leitet()) k.append(einladungsbereich(s));
-    aus.push(k);
-  } else aus.push(el('p', 'm', leitet() ? 'Ordne die Punkte und gib danach die Tagesordnung frei.' : 'Was sollen wir besprechen? Trag deine Punkte ein. Daraus entsteht die Tagesordnung.'));
-  aus.push(neubereich('Thema'));
-  if (leitet() && !fertig) {
-    for (const [w, n] of [['gross', 'Eigene Tagesordnungspunkte'], ['klein', 'Unter „Verschiedenes“'], ['spaeter', 'Für später']]) {
-      const teil = alle.filter(p => wohin(p) === w), echte = gewaehlt(w); if (!teil.length) continue;
-      aus.push(el('h2', '', n), ul(teil.map(p => { const i = echte.indexOf(p); return themenzeile(p, i < 0 || w === 'spaeter' ? null : i, echte.length); })));
-    }
-    if (!alle.length) aus.push(el('p', '', 'Noch hat niemand einen Punkt eingetragen.'));
-    const k = el('section', 'ordnung'), zeilen = entwurf();
+    aus.push(k, neubereich('Thema'));
+    if (alle.length) { const r = el('div', 'row'); r.append(bearbeiten(`Noch nicht auf der Tagesordnung (${alle.length})`)); aus.push(r); }
+    return aus;
+  }
+  aus.push(el('p', 'm', leitet() ? 'Sammle und ordne die Punkte. Gib danach die Tagesordnung frei.' : 'Was sollen wir besprechen? Trag deine Punkte ein. Daraus entsteht die Tagesordnung.'), neubereich('Thema'));
+  if (leitet()) {
+    const k = el('section', 'ordnung'), zeilen = entwurf(), r = el('div', 'row'), spaeter = gewaehlt('spaeter').length;
     k.append(el('h2', '', 'So sieht die Tagesordnung aus'), ordnungsliste(zeilen));
-    if (s) { const r = el('div', 'row'); r.append(knopf('Tagesordnung freigeben', 'p', () => setzeOrdnung(s, zeilen))); k.append(r); } else k.append(el('p', '', 'Zum Freigeben fehlt noch der Termin. Trag ihn auf der Startseite ein.'));
+    if (!alle.length) k.append(el('p', 'm', 'Noch hat niemand einen Punkt eingetragen.'));
+    if (spaeter) k.append(el('p', 'm', `Für später zurückgestellt: ${spaeter} ${spaeter === 1 ? 'Punkt' : 'Punkte'}`));
+    if (alle.length) r.append(bearbeiten('Punkte bearbeiten'));
+    if (s) r.append(knopf('Tagesordnung freigeben', 'p', () => setzeOrdnung(s, zeilen))); else k.append(el('p', '', 'Zum Freigeben fehlt noch der Termin. Trag ihn auf der Startseite ein.'));
+    if (r.childNodes.length) k.append(r);
     aus.push(k);
-  } else if (alle.length) aus.push(el('h2', '', fertig ? 'Noch nicht auf der Tagesordnung' : 'Eingereichte Punkte'), ul(alle.map(p => themenzeile(p))));
-  else if (!fertig) aus.push(el('p', '', 'Noch hat niemand einen Punkt eingetragen.'));
+  } else if (alle.length) {
+    aus.push(el('h2', '', 'Eingereichte Punkte'), themenListe(alle.map(p => { const li = el('li'); li.append(el('div', 'w', p.was), vonWem(p)); return li; })));
+    if (alle.some(darfThema)) { const r = el('div', 'row'); r.append(bearbeiten('Meine Punkte bearbeiten')); aus.push(r); }
+  } else aus.push(el('p', '', 'Noch hat niemand einen Punkt eingetragen.'));
   return aus;
 }
 
@@ -522,7 +553,7 @@ function zeichne() {
   const gezeigt = punkte.filter(p => p.wer === konto.name && p.typ === 'Aufgabe' && !p.archiv && (offen(p) || meldungen.has(p.nr))).sort(nachDatum);
   $('hi').textContent = 'Hallo ' + konto.name.split(' ')[0];
   $('sub').replaceChildren(...(meine.length ? [el('b', '', meine.length), meine.length === 1 ? ' offene Aufgabe' : ' offene Aufgaben'] : ['Bei dir ist nichts offen. Danke!']));
-  $('nav').replaceChildren(...[['start', 'Start'], ['alle', 'Alle'], ['infos', 'Infos'], ['beschluesse', 'Beschlüsse']].map(([k, n]) => { const b = knopf(n, '', () => zeige(k)); b.setAttribute('aria-pressed', k === (tab === 'sitzung' ? 'start' : tab)); return b; }));
+  $('nav').replaceChildren(...[['start', 'Start'], ['alle', 'Alle'], ['infos', 'Infos'], ['beschluesse', 'Beschlüsse']].map(([k, n]) => { const b = knopf(n, '', () => zeige(k)); b.setAttribute('aria-pressed', k === (['sitzung', 'punkte'].includes(tab) ? 'start' : tab)); return b; }));
   const infos = punkte.filter(p => istInfo(p) && da(p) && (!vorbei(p) || eben.has(p.nr))).sort((a, b) => nachDatum(a, b) || nachSeit(a, b));
   if (tab === 'start') {
     const liste = (titel, zeilen) => { const u = el('ul'); u.append(...zeilen); return [el('h2', '', titel), u]; };
@@ -535,7 +566,7 @@ function zeichne() {
       neubereich(), stand());
     return;
   }
-  if (tab === 'sitzung') { $('app').replaceChildren(...vorbereiten(), stand()); return; }
+  if (tab === 'sitzung' || tab === 'punkte') { $('app').replaceChildren(...(tab === 'punkte' ? punkteseite() : vorbereiten()), stand()); return; }
   const ul = el('ul'), mehr = [];
   if (tab === 'infos') {
     ul.append(...infos.map(p => infozeile(p)));
