@@ -4,7 +4,7 @@
 // Antwort: ein Eintrag „Antwort“ je Person mit derselben Nummer und Zeilen „JJJJ-MM-TT HH:MM = ja“. So kommen sich zwei Leute nie in die Quere.
 let umf = {}, anw = {};
 const PASST = [['ja', 'Passt'], ['vielleicht', 'Vielleicht'], ['nein', 'Passt nicht']], DABEI = [['da', 'Dabei'], ['entschuldigt', 'Fehlt'], ['offen', 'Offen']];
-const APP = 'https://michaelm1966.github.io/fsv-aufgaben/';
+const APP = 'https://michaelm1966.github.io/fsv-planer/';
 
 const umfragen = () => punkte.filter(p => p.typ === 'Umfrage' && !p.archiv);
 const gewaehlterTermin = u => /^Sitzung: (\d+) (.+)$/m.exec(u.kommentar);
