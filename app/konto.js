@@ -54,8 +54,8 @@ async function holeAlle(url) {
   return alle;
 }
 
-const holeSitzungen = async () => (await holeAlle(`${EINTRAG.sitzungen}/items?$expand=fields($select=Title,field_1,field_2,field_3,Uhrzeit,Ort,Tagesordnung)&$top=500`))
-  .map(i => ({ nr: i.id, etag: i.eTag, titel: i.fields.Title ?? '', id: i.fields.field_1 ?? '', am: tag(i.fields.field_2), gremium: i.fields.field_3, zeit: i.fields.Uhrzeit ?? '', ort: i.fields.Ort ?? '', ordnung: i.fields.Tagesordnung ?? '' }));
+const holeSitzungen = async () => (await holeAlle(`${EINTRAG.sitzungen}/items?$expand=fields($select=Title,field_1,field_2,field_3,field_6,AnwesendNamen,Uhrzeit,Ort,Tagesordnung)&$top=500`))
+  .map(i => ({ nr: i.id, etag: i.eTag, titel: i.fields.Title ?? '', id: i.fields.field_1 ?? '', am: tag(i.fields.field_2), gremium: i.fields.field_3, zeit: i.fields.Uhrzeit ?? '', ort: i.fields.Ort ?? '', ordnung: i.fields.Tagesordnung ?? '', da: namen(i.fields.AnwesendNamen), weg: namen(i.fields.field_6) }));
 
 async function laden() {
   const [auf, sitz] = await Promise.all([holeAlle(`${EINTRAG.liste}/items?${FELDER}&$top=500`), holeSitzungen().catch(() => sitzungen)]);
@@ -129,6 +129,8 @@ function terminkarte() {
     const wo = [s.zeit && s.zeit + ' Uhr', s.ort].filter(Boolean).join(' · ');
     if (wo) k.append(el('p', 'wo', wo));
     k.append(el('p', '', tage === 0 ? 'Heute!' : tage === 1 ? 'Morgen!' : `Noch ${tage} Tage`));
+    const danach = sitzungen.filter(x => x.gremium === 'Ausschuss' && x.am > s.am).sort((a, b) => a.am.localeCompare(b.am))[0];
+    if (danach) k.append(el('p', '', 'Danach: ' + termintext(danach)));
   } else k.append(el('p', '', 'Es ist noch keine Sitzung eingetragen.'));
   if (termin.gut) { const g = el('p', '', 'Die Sitzung ist eingetragen. Danke!'); g.setAttribute('role', 'status'); k.append(g); }
   const n = themen().filter(p => !p.archiv).length, z = el('div', 'row');
@@ -539,6 +541,7 @@ function zeile(p, meine) {
 function zeige(k) {
   tab = k; eben.clear(); if (vorb.art !== 'laeuft') vorb = {}; if (sammel.art !== 'laeuft') sammel = {};
   if (neu.art !== 'laeuft') neu = {};
+  if (umf.art !== 'laeuft') umf = {}; if (anw.art !== 'laeuft') anw = {};
   zeichne();
 }
 
@@ -553,12 +556,13 @@ function zeichne() {
   const gezeigt = punkte.filter(p => p.wer === konto.name && p.typ === 'Aufgabe' && !p.archiv && (offen(p) || meldungen.has(p.nr))).sort(nachDatum);
   $('hi').textContent = 'Hallo ' + konto.name.split(' ')[0];
   $('sub').replaceChildren(...(meine.length ? [el('b', '', meine.length), meine.length === 1 ? ' offene Aufgabe' : ' offene Aufgaben'] : ['Bei dir ist nichts offen. Danke!']));
-  $('nav').replaceChildren(...[['start', 'Start'], ['sitzung', 'Sitzung'], ['alle', 'Alle'], ['infos', 'Infos'], ['beschluesse', 'Beschlüsse']].map(([k, n]) => { const b = knopf(n, '', () => zeige(k)); b.setAttribute('aria-pressed', k === (tab === 'punkte' ? 'sitzung' : tab)); return b; }));
+  $('nav').replaceChildren(...[['start', 'Start'], ['sitzung', 'Sitzung'], ['alle', 'Alle'], ['infos', 'Infos'], ['beschluesse', 'Beschlüsse']].map(([k, n]) => { const b = knopf(n, '', () => zeige(k)); b.setAttribute('aria-pressed', k === (['punkte', 'umfrage', 'anwesenheit'].includes(tab) ? 'sitzung' : tab)); return b; }));
   const infos = punkte.filter(p => istInfo(p) && da(p) && (!vorbei(p) || eben.has(p.nr))).sort((a, b) => nachDatum(a, b) || nachSeit(a, b));
   if (tab === 'start') {
     const liste = (titel, zeilen) => { const u = el('ul'); u.append(...zeilen); return [el('h2', '', titel), u]; };
     $('app').replaceChildren(
       ...(sitzungen ? [terminkarte()] : []),
+      ...(offeneUmfrage() && !meineAntwort(offeneUmfrage()) ? [umfragekarte()] : []),
       ...(konto.localAccountId === EINTRAG.leitung ? [ueberblick(alle.filter(p => !p.archiv))] : []),
       ...(gezeigt.length ? liste('Meine Aufgaben', gezeigt.map(p => zeile(p, true))) : []),
       ...(infos.length ? liste('Aktuelle Infos', infos.slice(0, 3).map(p => infozeile(p, true))) : []),
@@ -566,7 +570,8 @@ function zeichne() {
       neubereich(), stand());
     return;
   }
-  if (tab === 'sitzung' || tab === 'punkte') { $('app').replaceChildren(...(tab === 'punkte' ? punkteseite() : vorbereiten()), stand()); return; }
+  const seite = { sitzung: sitzungsreiter, punkte: punkteseite, umfrage: umfrageseite, anwesenheit: anwesenheitsseite }[tab];
+  if (seite) { $('app').replaceChildren(...seite(), stand()); return; }
   const ul = el('ul'), mehr = [];
   if (tab === 'infos') {
     ul.append(...infos.map(p => infozeile(p)));
@@ -684,6 +689,6 @@ async function start() {
   speicher.setze('fsv-mail', konto.username);
   await ladeOderSage();
   pushStart();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !termin.art && !sammel.art && !neu.art && !vorb.art && ![...eben.values(), ...meldungen.values()].some(x => ['laeuft', 'hilfe'].includes(x.art))) ladeOderSage(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !termin.art && !sammel.art && !neu.art && !vorb.art && !umf.art && !anw.art && ![...eben.values(), ...meldungen.values()].some(x => ['laeuft', 'hilfe'].includes(x.art))) ladeOderSage(); });
 }
 start().catch(() => hinweis('Die Anmeldung hat nicht geklappt. Bitte versuche es noch einmal.', 'Noch einmal versuchen', () => location.reload()));
