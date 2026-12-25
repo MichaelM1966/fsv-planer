@@ -613,15 +613,19 @@ function zeile(p, meine) {
 
 // Die Zurück-Taste am Handy führt eine Seite zurück, statt die App zu schließen. pfad = die Seiten im Verlauf.
 const pfad = ['start'], EBENE = { start: 0, archiv: 2, punkte: 2, umfrage: 2, anwesenheit: 2, aemter: 2 }, ebene = k => EBENE[k] ?? 1;
+let springt = false; // history.go wirkt erst kurz danach. Bis dahin ruht der Verlauf, sonst landet man außerhalb der App.
 function merkeSeite(k) {
+  if (springt) return;
   const da = pfad.lastIndexOf(k), n = pfad.length - 1;
   if (da === n) return;
-  if (da >= 0) { pfad.length = da + 1; history.go(da - n); return; }
+  if (da >= 0) { pfad.length = da + 1; springt = true; history.go(da - n); return; }
   if (ebene(k) > ebene(pfad[n])) { pfad.push(k); history.pushState({ n: n + 1 }, ''); } else pfad[n] = k;
 }
 addEventListener('popstate', e => {
   const n = e.state?.n ?? 0; if (!geladen || n >= pfad.length) return;
-  pfad.length = n + 1; if (pfad[n] !== tab) { zeige(pfad[n]); scrollTo(0, 0); }
+  pfad.length = n + 1;
+  if (springt) { springt = false; merkeSeite(tab); return; }
+  if (pfad[n] !== tab) { zeige(pfad[n]); scrollTo(0, 0); }
 });
 
 function zeige(k) {
