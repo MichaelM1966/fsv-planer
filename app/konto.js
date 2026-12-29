@@ -45,7 +45,7 @@ async function graph(url, optionen = {}) {
   return r.status === 204 ? null : r.json();
 }
 
-const punkt = i => { const f = i.fields; return { nr: i.id, etag: i.eTag, id: f.field_2, typ: f.field_1, was: f.Title ?? '', wer: f.field_3 ?? '', status: f.field_4 || 'offen', bis: tag(f.field_6), seit: tag(f.field_7), kommentar: f.field_9 ?? '', archiv: f.Archiviert === true }; };
+const punkt = i => { const f = i.fields; return { nr: i.id, etag: i.eTag, id: f.field_2, typ: f.field_1, was: f.Title ?? '', wer: f.field_3 ?? '', status: f.field_4 || 'offen', bis: tag(f.field_6), seit: tag(f.field_7), kommentar: f.field_9 ?? '', archiv: f.Archiviert === true, von: /^Von: (\d{4}-\d{2}-\d{2})$/m.exec(f.field_9 ?? '')?.[1] ?? '' }; }; // von: erster Tag einer mehrtägigen Info, bis ist dann der letzte
 const FELDER = '$expand=fields($select=Title,field_1,field_2,field_3,field_4,field_6,field_7,field_9,Archiviert)';
 
 async function holeAlle(url) {
@@ -253,7 +253,7 @@ async function holePersonen() {
 }
 
 async function neuStart(typ) {
-  neu = angefangen.get(typ) ?? { art: 'eingabe', typ, was: '', wer: konto.name, bis: '', ...(typ === 'Thema' ? { platz: neu.platz ?? meinePlaetze()[0] ?? (leitet() ? 'gross' : undefined) } : {}) };
+  neu = angefangen.get(typ) ?? { art: 'eingabe', typ, was: '', wer: konto.name, bis: '', ende: '', ...(typ === 'Thema' ? { platz: neu.platz ?? meinePlaetze()[0] ?? (leitet() ? 'gross' : undefined) } : {}) };
   angefangen.delete(typ);
   if (typ === 'Aufgabe' && !personen) await holePersonen();
   zeichne(); document.querySelector('.neu textarea')?.focus();
@@ -261,13 +261,14 @@ async function neuStart(typ) {
 
 async function neuSpeichern() {
   const { typ, wer, bis, platz } = neu, was = neu.was.trim().replace(/\s*\n\s*/g, ' '), heute = inBerlin(new Date()), info = typ === 'Info', thema = typ === 'Thema';
-  const fehlt = !was ? (info || thema ? 'Bitte schreib kurz, worum es geht.' : 'Bitte schreib kurz, was zu tun ist.') : bis && bis < heute ? 'Bitte wähle ein Datum ab heute.' : '';
+  const ende = info && neu.ende !== bis ? neu.ende : '', letzter = ende || bis; // bei mehreren Tagen zählt der letzte
+  const fehlt = !was ? (info || thema ? 'Bitte schreib kurz, worum es geht.' : 'Bitte schreib kurz, was zu tun ist.') : ende && !bis ? 'Bitte trag auch den ersten Tag ein.' : ende && ende < bis ? 'Der letzte Tag liegt vor dem ersten. Bitte prüfe die beiden Tage.' : letzter && letzter < heute ? 'Bitte wähle ein Datum ab heute.' : '';
   if (fehlt) { neu.fehler = fehlt; zeichne(); return; }
   const eingabe = { ...neu, fehler: '' }; neu = { art: 'laeuft', typ }; zeichne();
   try {
     await laden(); // damit die nächste Nummer stimmt
     const b = info ? 'I' : thema ? 'P' : 'T', nummer = Math.max(0, ...punkte.map(p => +new RegExp(`^${b}-(\\d{1,5})$`).exec(p.id ?? '')?.[1] || 0)) + 1, id = b + '-' + String(nummer).padStart(2, '0');
-    const fields = { Title: was, field_1: typ, field_2: id, field_7: mitternacht(heute), field_9: `${datum(heute)} ${konto.name}: Angelegt${PLATZ[platz] ? '\n' + PLATZ[platz] : ''}`, ...(bis ? { field_6: mitternacht(bis) } : {}), ...(info ? {} : thema ? { field_3: konto.name } : { field_4: 'offen', ...(wer ? { field_3: wer } : {}) }) };
+    const fields = { Title: was, field_1: typ, field_2: id, field_7: mitternacht(heute), field_9: `${datum(heute)} ${konto.name}: Angelegt${PLATZ[platz] ? '\n' + PLATZ[platz] : ''}${ende ? '\nVon: ' + bis : ''}`, ...(letzter ? { field_6: mitternacht(letzter) } : {}), ...(info ? {} : thema ? { field_3: konto.name } : { field_4: 'offen', ...(wer ? { field_3: wer } : {}) }) };
     const da = await graph(EINTRAG.liste + '/items', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ fields }) });
     if (platz && !PLATZ[platz]) { plan.wohin[da.id] = platz; merkePlan(); }
     neu = { art: 'da', typ, nr: da.id, wer, platz };
@@ -307,7 +308,11 @@ function neubereich(typ) {
   if (info) t.placeholder = 'Zum Beispiel: Vereinsheim belegt';
   else if (thema) t.placeholder = 'Zum Beispiel: Neue Trikots für die Jugend';
   else { const s = el('select'); s.append(...['', ...personen].map(n => { const o = el('option', '', n || 'noch niemand'); o.value = n; return o; })); feld('Wer kümmert sich?', s, 'wer'); }
-  if (!thema) { const i = el('input'); i.type = 'date'; i.min = inBerlin(new Date()); feld(info ? 'An welchem Tag? (freiwillig)' : 'Bis wann? (freiwillig)', i, 'bis'); }
+  if (!thema) {
+    const i = el('input'); i.type = 'date'; feld(info ? 'An welchem Tag? (freiwillig)' : 'Bis wann? (freiwillig)', i, 'bis');
+    if (info) { const j = el('input'); j.type = 'date'; feld('Letzter Tag, nur bei mehreren Tagen', j, 'ende'); j.min = neu.bis; i.onchange = () => { j.min = i.value; }; }
+    else i.min = inBerlin(new Date());
+  }
   if (thema && neu.platz) d.append(platzwahl(neu.platz, w => { neu.platz = w; }));
   const r = el('div', 'row'); r.append(knopf('Speichern', 'p', neuSpeichern), knopf('Abbrechen', '', () => { neu = {}; zeichne(); })); d.append(r);
   return d;
@@ -552,10 +557,17 @@ function ueberblick(alle) {
   return d;
 }
 
+// Ein Tag ganz ausgeschrieben, mehrere kurz: „Fr., 15. bis So., 17. Januar 2027“
+function tage(von, bis) {
+  if (!von) return langesDatum(bis);
+  const teil = (t, o) => new Date(t + 'T12:00Z').toLocaleDateString('de-DE', { timeZone: 'UTC', ...o }), wt = t => teil(t, { weekday: 'short' }).replace('.', '') + '., ';
+  return `${wt(von)}${+von.slice(8)}.${von.slice(0, 7) === bis.slice(0, 7) ? '' : ' ' + teil(von, { month: 'long' })}${von.slice(0, 4) === bis.slice(0, 4) ? '' : ' ' + von.slice(0, 4)} bis ${wt(bis)}${teil(bis, { day: 'numeric', month: 'long', year: 'numeric' })}`;
+}
+
 function infozeile(p, kurz) {
   const li = el('li', 'info'); li.append(el('div', 'w', p.was));
   const von = /^\S+ ([^:]+): Angelegt/.exec(p.kommentar)?.[1], m = el('div', 'm');
-  if (p.bis) m.append(el('span', 'bis', new Date(p.bis + 'T12:00Z').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })), von ? ' · ' : '');
+  if (p.bis) m.append(el('span', 'bis', tage(p.von, p.bis)), von ? ' · ' : '');
   if (von) m.append('von ' + von);
   if (m.childNodes.length) li.append(m);
   if (!kurz && (p.archiv || !vorbei(p) || eben.has(p.nr))) li.append(archivknopf(p));
@@ -667,7 +679,7 @@ function zeichne() {
   $('nav').replaceChildren(...[['start', 'Start'], ['sitzung', 'Sitzung'], ['alle', 'Aufgaben'], ['aemter', 'Ausschuss'], ['infos', 'Infos']].map(([k, n]) => { const b = knopf(n, '', () => zeige(k)); b.setAttribute('aria-pressed', k === (['punkte', 'umfrage', 'anwesenheit', 'protokoll'].includes(tab) ? 'sitzung' : tab)); return b; }));
   document.body.dataset.seite = { alle: 'aufgaben', archiv: 'aufgaben', punkte: 'sitzung', umfrage: 'sitzung', anwesenheit: 'sitzung', protokoll: 'sitzung' }[tab] ?? tab;
   $('mehr').replaceChildren(...(tab === 'einstellungen' ? [] : [knopf('Einstellungen', '', () => gehe('einstellungen'))]));
-  const infos = punkte.filter(p => istInfo(p) && da(p) && (!vorbei(p) || eben.has(p.nr))).sort((a, b) => nachDatum(a, b) || nachSeit(a, b));
+  const infos = punkte.filter(p => istInfo(p) && da(p) && (!vorbei(p) || eben.has(p.nr))).sort((a, b) => (a.von || a.bis || '9').localeCompare(b.von || b.bis || '9') || nachSeit(a, b));
   if (tab === 'start') {
     const abstimmen = offeneUmfrage() && !meineAntwort(offeneUmfrage());
     const liste = (titel, zeilen) => { const u = el('ul'); u.append(...zeilen); return [el('h2', '', titel), u]; };
