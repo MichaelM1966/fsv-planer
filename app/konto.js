@@ -460,7 +460,7 @@ const vonWem = p => el('div', 'm', `von ${p.wer || 'unbekannt'}${festerPlatz(p) 
 const darfThema = p => leitet() || p.wer === konto.name;
 
 function themenzeile(p, stelle, anzahl) {
-  const li = el('li'), r = el('div', 'links'); li.dataset.nr = p.nr; li.append(el('div', 'w', p.was), vonWem(p));
+  const li = el('li', 'thema'), r = el('div', 'links'); li.dataset.nr = p.nr; li.append(el('div', 'w', p.was), vonWem(p));
   if (eben.has(p.nr)) { li.append(archivknopf(p, 'Entfernen', 'Der Punkt ist entfernt und liegt im Archiv.')); return li; }
   if (stelle != null && anzahl > 1) for (const [um, z, n] of [[-1, '↑', 'nach oben'], [1, '↓', 'nach unten']]) {
     const b = knopf(z, 'pfeil', () => schiebe(p, um)); b.dataset.um = um; b.disabled = stelle + um < 0 || stelle + um >= anzahl; b.setAttribute('aria-label', `„${p.was}“ ${n}`); r.append(b);
@@ -530,28 +530,26 @@ function vorbereiten() {
     if (r.childNodes.length) k.append(r);
     aus.push(k);
   } else if (alle.length) {
-    aus.push(el('h2', '', 'Eingereichte Punkte'), themenListe(alle.map(p => { const li = el('li'); li.append(el('div', 'w', p.was), vonWem(p)); return li; })));
+    aus.push(el('h2', '', 'Eingereichte Punkte'), themenListe(alle.map(p => { const li = el('li', 'thema'); li.append(el('div', 'w', p.was), vonWem(p)); return li; })));
     if (alle.some(darfThema)) { const r = el('div', 'row'); r.append(bearbeiten('Meine Punkte bearbeiten')); aus.push(r); }
   } else aus.push(el('p', '', 'Noch hat niemand einen Punkt eingetragen.'));
   return aus;
 }
 
 const erledigtesThema = p => p.typ === 'Thema' && (vergebenAn(p)?.am ?? '9') < inBerlin(new Date());
-function altesThema(p) { const li = el('li'), s = vergebenAn(p); li.append(el('div', 'w', p.was), el('div', 'm', `von ${p.wer || 'unbekannt'}${s ? ' · Sitzung am ' + datum(s.am) : ''}`)); if (!s || eben.has(p.nr)) li.append(archivknopf(p)); return li; }
-
-const zuAemtern = async () => { if (!personen && leitet()) await holePersonen(); gehe('aemter'); };
+function altesThema(p) { const li = el('li', 'thema'), s = vergebenAn(p); li.append(el('div', 'w', p.was), el('div', 'm', `von ${p.wer || 'unbekannt'}${s ? ' · Sitzung am ' + datum(s.am) : ''}`)); if (!s || eben.has(p.nr)) li.append(archivknopf(p)); return li; }
 
 function ueberblick(alle) {
   const spaet = alle.filter(vorbei).length, hilfe = alle.filter(brauchtHilfe).length;
   const d = el('section', 'ueberblick');
   d.append(el('h2', '', 'Überblick für dich'), el('p', '', spaet || hilfe ? [spaet && `${spaet} überfällig`, hilfe && `${hilfe} ${hilfe === 1 ? 'braucht' : 'brauchen'} Hilfe`].filter(Boolean).join(' · ') : 'Nichts ist überfällig, niemand braucht Hilfe.'), knopf('Alle Aufgaben ansehen', 'text', () => { zeige('alle'); scrollTo(0, 0); }));
   const w = wahlenFaellig().length;
-  if (w) d.append(el('p', '', w === 1 ? 'Eine Wahl steht an.' : `${w} Wahlen stehen an.`), knopf('Ämter ansehen', 'text', zuAemtern));
+  if (w) d.append(el('p', '', `Generalversammlung ${wahljahr()}: ${w === 1 ? 'eine Wahl' : w + ' Wahlen'}`), knopf('Wahlen ansehen', 'text', () => { zeige('aemter'); scrollTo(0, 0); }));
   return d;
 }
 
 function infozeile(p, kurz) {
-  const li = el('li'); li.append(el('div', 'w', p.was));
+  const li = el('li', 'info'); li.append(el('div', 'w', p.was));
   const von = /^\S+ ([^:]+): Angelegt/.exec(p.kommentar)?.[1], m = el('div', 'm');
   if (p.bis) m.append(el('span', 'bis', new Date(p.bis + 'T12:00Z').toLocaleDateString('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })), von ? ' · ' : '');
   if (von) m.append('von ' + von);
@@ -606,7 +604,7 @@ function meldebereich(p) {
 }
 
 function zeile(p, meine) {
-  const li = el('li'); li.append(el('div', 'w', p.was));
+  const li = el('li', 'aufgabe'); li.append(el('div', 'w', p.was));
   const m = el('div', 'm');
   if (!meine) m.append((p.wer || 'noch niemand') + ' · ');
   if (['erledigt', 'storniert'].includes(p.status)) m.append(p.status);
@@ -622,7 +620,7 @@ function zeile(p, meine) {
 }
 
 // Die Zurück-Taste am Handy führt eine Seite zurück, statt die App zu schließen. pfad = die Seiten im Verlauf.
-const pfad = ['start'], EBENE = { start: 0, archiv: 2, punkte: 2, umfrage: 2, anwesenheit: 3, aemter: 2, protokoll: 2 }, ebene = k => EBENE[k] ?? 1;
+const pfad = ['start'], EBENE = { start: 0, archiv: 2, punkte: 2, umfrage: 2, anwesenheit: 3, protokoll: 2 }, ebene = k => EBENE[k] ?? 1;
 let springt = false; // history.go wirkt erst kurz danach. Bis dahin ruht der Verlauf, sonst landet man außerhalb der App.
 function merkeSeite(k) {
   if (springt) return;
@@ -656,7 +654,8 @@ function zeichne() {
   const gezeigt = punkte.filter(p => p.wer === konto.name && p.typ === 'Aufgabe' && !p.archiv && (offen(p) || meldungen.has(p.nr))).sort(nachDatum);
   $('hi').textContent = 'Hallo ' + konto.name.split(' ')[0];
   $('sub').replaceChildren(...(meine.length ? [el('b', '', meine.length), meine.length === 1 ? ' offene Aufgabe' : ' offene Aufgaben'] : ['Bei dir ist nichts offen. Danke!']));
-  $('nav').replaceChildren(...[['start', 'Start'], ['sitzung', 'Sitzung'], ['alle', 'Aufgaben'], ['infos', 'Infos']].map(([k, n]) => { const b = knopf(n, '', () => zeige(k)); b.setAttribute('aria-pressed', k === (['punkte', 'umfrage', 'anwesenheit', 'protokoll'].includes(tab) ? 'sitzung' : tab === 'aemter' ? 'infos' : tab)); return b; }));
+  $('nav').replaceChildren(...[['start', 'Start'], ['sitzung', 'Sitzung'], ['alle', 'Aufgaben'], ['aemter', 'Ausschuss'], ['infos', 'Infos']].map(([k, n]) => { const b = knopf(n, '', () => zeige(k)); b.setAttribute('aria-pressed', k === (['punkte', 'umfrage', 'anwesenheit', 'protokoll'].includes(tab) ? 'sitzung' : tab)); return b; }));
+  document.body.dataset.seite = { alle: 'aufgaben', archiv: 'aufgaben', punkte: 'sitzung', umfrage: 'sitzung', anwesenheit: 'sitzung', protokoll: 'sitzung' }[tab] ?? tab;
   const infos = punkte.filter(p => istInfo(p) && da(p) && (!vorbei(p) || eben.has(p.nr))).sort((a, b) => nachDatum(a, b) || nachSeit(a, b));
   if (tab === 'start') {
     const abstimmen = offeneUmfrage() && !meineAntwort(offeneUmfrage());
@@ -679,7 +678,6 @@ function zeichne() {
   if (tab === 'infos') {
     ul.append(...infos.map(p => infozeile(p)));
     if (!ul.children.length) mehr.push(el('p', '', 'Gerade gibt es keine Infos.'));
-    const r = el('div', 'row'); r.append(knopf('Ämter und Wahlen ansehen', '', zuAemtern)); mehr.push(r);
   } else if (tab === 'archiv') {
     mehr.push(el('h2', 'gross', 'Archiv'));
     const drin = punkte.filter(p => (['Aufgabe', 'Thema'].includes(p.typ) || istInfo(p)) && (p.archiv || eben.has(p.nr) || (istInfo(p) && vorbei(p)) || erledigtesThema(p))).sort(nachSeit);
