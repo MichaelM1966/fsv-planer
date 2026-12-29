@@ -44,6 +44,55 @@ function aufgabenform(p) {
 
 const bearbeitenKnopf = p => { const b = knopf('Bearbeiten', 'text', () => aendereAufgabe(p)); b.setAttribute('aria-label', `„${p.was}“ bearbeiten`); return b; };
 
+// Infos ändert, wer sie eingetragen hat, und die Leitung. Bei mehreren Tagen steht der erste als Zeile „Von:“ im Kommentar, bis ist der letzte.
+const infoVon = p => /^\S+ ([^:]+): Angelegt/.exec(p.kommentar)?.[1];
+const darfInfo = p => leitet() || infoVon(p) === konto.name;
+const tageFehler = (tag1, ende) => ende && !tag1 ? 'Bitte trag auch den ersten Tag ein.' : ende && ende < tag1 ? 'Der letzte Tag liegt vor dem ersten. Bitte prüfe die beiden Tage.' : '';
+
+async function speichereInfo(p) {
+  const m = meldungen.get(p.nr), was = m.was.trim().replace(/\s*\n\s*/g, ' '), heute = inBerlin(new Date()), teile = [];
+  const ende = m.ende !== m.bis ? m.ende : '', letzter = ende || m.bis, von = ende ? m.bis : '';
+  const fehlt = !was ? 'Bitte schreib kurz, worum es geht.' : tageFehler(m.bis, ende) || (letzter && letzter !== p.bis && letzter < heute ? 'Bitte wähle ein Datum ab heute.' : '');
+  if (fehlt) { m.fehler = fehlt; zeichne(); return; }
+  if (was !== p.was) teile.push('neuer Text');
+  if (letzter !== p.bis || von !== p.von) teile.push(letzter ? 'neues Datum' : 'ohne Datum');
+  if (!teile.length) { meldungen.delete(p.nr); zeichne(); return; }
+  meldungen.set(p.nr, { art: 'laeuft' }); zeichne();
+  try {
+    const vorher = { Title: p.was, field_6: p.bis ? mitternacht(p.bis) : null, field_9: p.kommentar || null };
+    const zeilen = p.kommentar.split(/\r?\n/).filter(z => z && !/^Von: \d/.test(z));
+    await schreibe({ nr: p.nr, etag: m.etag }, { Title: was, field_6: letzter ? mitternacht(letzter) : null, field_9: [...zeilen, `${datum(heute)} ${konto.name}: Geändert (${teile.join(', ')})`, ...(von ? ['Von: ' + von] : [])].join('\n') });
+    const neuer = punkt(await graph(`${EINTRAG.liste}/items/${p.nr}?${FELDER}`));
+    meldungen.set(p.nr, { art: 'da', satz: 'Die Änderung ist gespeichert.', vorher, etag: neuer.etag });
+    punkte = punkte.map(x => x.nr === p.nr ? neuer : x); zeichne();
+  } catch (e) {
+    if (e.status === 412) { meldungen.set(p.nr, { art: 'fehler', text: vorbFehler(e) }); await laden().catch(zeichne); return; }
+    meldungen.set(p.nr, { ...m, fehler: vorbFehler(e) }); zeichne();
+  }
+}
+
+function infobereich(p) {
+  const m = meldungen.get(p.nr), d = el('div');
+  if (m?.art === 'laeuft') return el('div', 'box', 'Wird eingetragen …');
+  if (m?.art === 'aendern') {
+    const f = el('div', 'neu aendern'), r = el('div', 'row');
+    const feld = (n, e, k) => { const l = el('label', '', n); e.value = m[k]; e.oninput = () => { m[k] = e.value; }; l.append(e); f.append(l); return e; };
+    if (m.fehler) { const w = el('p', 'warnung', m.fehler); w.setAttribute('role', 'alert'); f.append(w); }
+    const t = feld('Was sollen alle wissen?', el('textarea'), 'was'); t.rows = 2; t.maxLength = 255;
+    const i = el('input'), j = el('input'); i.type = j.type = 'date';
+    feld('An welchem Tag? (freiwillig)', i, 'bis'); feld('Letzter Tag, nur bei mehreren Tagen', j, 'ende'); j.min = m.bis; i.onchange = () => { j.min = i.value; };
+    r.append(knopf('Speichern', 'p', () => speichereInfo(p)), knopf('Abbrechen', '', () => { meldungen.delete(p.nr); zeichne(); })); f.append(r);
+    return f;
+  }
+  if (m?.satz) { const b = el('div', 'box', m.satz); b.setAttribute('role', 'status'); b.append(knopf('Rückgängig', 'text', () => zurueck(p.nr))); d.append(b); }
+  if (m?.art === 'fehler') { const b = el('div', 'box', m.text); b.setAttribute('role', 'alert'); d.append(b); }
+  if (darfInfo(p) && !vorbei(p)) {
+    const b = knopf('Bearbeiten', 'text', () => { meldungen.set(p.nr, { art: 'aendern', etag: p.etag, was: p.was, bis: p.von || p.bis, ende: p.von ? p.bis : '' }); zeichne(); });
+    b.setAttribute('aria-label', `„${p.was}“ bearbeiten`); d.append(b);
+  }
+  return d.childNodes.length ? d : null;
+}
+
 // Eine schmale Zeile, ein Tipp darauf zeigt den Rest.
 function aufgabenzeile(p) {
   const d = el('details', 'amtszeile'), x = el('summary'), l = el('span', 'werwas'), offen = istOffen(p), m = meldungen.get(p.nr), hilfe = offen && brauchtHilfe(p);

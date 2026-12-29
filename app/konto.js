@@ -82,7 +82,7 @@ async function zurueck(nr) {
   const m = meldungen.get(nr);
   meldungen.set(nr, { art: 'laeuft' }); zeichne();
   try { await schreibe({ nr, etag: m.etag }, m.vorher); meldungen.delete(nr); await laden(); }
-  catch (e) { meldungen.set(nr, { art: 'fehler', text: e.status === 412 ? 'Die Aufgabe wurde inzwischen geändert und lässt sich hier nicht mehr zurücksetzen.' : fehlertext(e) }); zeichne(); }
+  catch (e) { meldungen.set(nr, { art: 'fehler', text: e.status === 412 ? 'Der Eintrag wurde inzwischen geändert und lässt sich hier nicht mehr zurücksetzen.' : fehlertext(e) }); zeichne(); }
 }
 
 const naechste = () => sitzungen.filter(s => s.gremium === 'Ausschuss' && s.am >= inBerlin(new Date())).sort((a, b) => a.am.localeCompare(b.am))[0];
@@ -262,7 +262,7 @@ async function neuStart(typ) {
 async function neuSpeichern() {
   const { typ, wer, bis, platz } = neu, was = neu.was.trim().replace(/\s*\n\s*/g, ' '), heute = inBerlin(new Date()), info = typ === 'Info', thema = typ === 'Thema';
   const ende = info && neu.ende !== bis ? neu.ende : '', letzter = ende || bis; // bei mehreren Tagen zählt der letzte
-  const fehlt = !was ? (info || thema ? 'Bitte schreib kurz, worum es geht.' : 'Bitte schreib kurz, was zu tun ist.') : ende && !bis ? 'Bitte trag auch den ersten Tag ein.' : ende && ende < bis ? 'Der letzte Tag liegt vor dem ersten. Bitte prüfe die beiden Tage.' : letzter && letzter < heute ? 'Bitte wähle ein Datum ab heute.' : '';
+  const fehlt = !was ? (info || thema ? 'Bitte schreib kurz, worum es geht.' : 'Bitte schreib kurz, was zu tun ist.') : tageFehler(bis, ende) ? tageFehler(bis, ende) : letzter && letzter < heute ? 'Bitte wähle ein Datum ab heute.' : '';
   if (fehlt) { neu.fehler = fehlt; zeichne(); return; }
   const eingabe = { ...neu, fehler: '' }; neu = { art: 'laeuft', typ }; zeichne();
   try {
@@ -566,11 +566,12 @@ function tage(von, bis) {
 
 function infozeile(p, kurz) {
   const li = el('li', 'info'); li.append(el('div', 'w', p.was));
-  const von = /^\S+ ([^:]+): Angelegt/.exec(p.kommentar)?.[1], m = el('div', 'm');
+  const von = infoVon(p), m = el('div', 'm');
   if (p.bis) m.append(el('span', 'bis', tage(p.von, p.bis)), von ? ' · ' : '');
   if (von) m.append('von ' + von);
   if (m.childNodes.length) li.append(m);
-  if (!kurz && (p.archiv || !vorbei(p) || eben.has(p.nr))) li.append(archivknopf(p));
+  const o = !kurz && !p.archiv && infobereich(p); if (o) li.append(o);
+  if (!kurz && meldungen.get(p.nr)?.art !== 'aendern' && (p.archiv || !vorbei(p) || eben.has(p.nr))) li.append(archivknopf(p));
   return li;
 }
 
@@ -679,7 +680,7 @@ function zeichne() {
   $('nav').replaceChildren(...[['start', 'Start'], ['sitzung', 'Sitzung'], ['alle', 'Aufgaben'], ['aemter', 'Ausschuss'], ['infos', 'Infos']].map(([k, n]) => { const b = knopf(n, '', () => zeige(k)); b.setAttribute('aria-pressed', k === (['punkte', 'umfrage', 'anwesenheit', 'protokoll'].includes(tab) ? 'sitzung' : tab)); return b; }));
   document.body.dataset.seite = { alle: 'aufgaben', archiv: 'aufgaben', punkte: 'sitzung', umfrage: 'sitzung', anwesenheit: 'sitzung', protokoll: 'sitzung' }[tab] ?? tab;
   $('mehr').replaceChildren(...(tab === 'einstellungen' ? [] : [knopf('Einstellungen', '', () => gehe('einstellungen'))]));
-  const infos = punkte.filter(p => istInfo(p) && da(p) && (!vorbei(p) || eben.has(p.nr))).sort((a, b) => (a.von || a.bis || '9').localeCompare(b.von || b.bis || '9') || nachSeit(a, b));
+  const infos = punkte.filter(p => istInfo(p) && da(p) && (!vorbei(p) || eben.has(p.nr) || meldungen.has(p.nr))).sort((a, b) => (a.von || a.bis || '9').localeCompare(b.von || b.bis || '9') || nachSeit(a, b));
   if (tab === 'start') {
     const abstimmen = offeneUmfrage() && !meineAntwort(offeneUmfrage());
     const liste = (titel, zeilen) => { const u = el('ul'); u.append(...zeilen); return [el('h2', '', titel), u]; };
