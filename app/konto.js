@@ -804,7 +804,6 @@ async function start() {
   if (!konto) { hinweis('Bitte melde dich einmal mit deinem Vereinskonto an.', 'Anmelden', () => msalApp.loginRedirect({ scopes: RECHTE, ...(mail ? { loginHint: mail } : {}) })); return; }
   speicher.setze('fsv-mail', konto.username);
   history.replaceState({ n: 0 }, '');
-  zeichneSchrift();
   await ladeOderSage();
   pushStart();
   document.addEventListener('visibilitychange', () => { if (!document.hidden && !termin.art && !sammel.art && !neu.art && !vorb.art && !umf.art && !anw.art && !amt.art && !prot.nr && ![...eben.values(), ...meldungen.values()].some(x => ['laeuft', 'hilfe', 'aendern'].includes(x.art))) ladeOderSage(); });

@@ -116,10 +116,3 @@ async function trageBesprochenesEin(s, d) {
     x.gut = true; merkeProtokoll();
   }
 }
-
-// Größere Schrift: gilt nur auf diesem Gerät.
-function zeichneSchrift() {
-  const gross = speicher.lies('fsv-schrift') === 'gross';
-  document.documentElement.dataset.schrift = gross ? 'gross' : '';
-  $('schrift').replaceChildren(knopf(gross ? 'Normale Schrift' : 'Größere Schrift', '', () => { speicher.setze('fsv-schrift', gross ? '' : 'gross'); zeichneSchrift(); document.querySelector('#schrift button').focus({ preventScroll: true }); $('schrift').scrollIntoView({ block: 'nearest' }); }));
-}

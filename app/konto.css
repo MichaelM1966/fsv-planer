@@ -188,8 +188,4 @@ option:disabled{color:#8a8a8a}
 .neu details{margin-top:12px}
 .neu details summary{min-height:48px;background:var(--bg)}
 .eintrag .wahl{margin-bottom:6px}
-[data-schrift=gross] :is(main,footer){zoom:1.2}
 .neu.aendern .row{margin-top:16px}
-[data-schrift=gross] .aufgliste .amtszeile summary{flex-wrap:wrap;gap:6px 10px}
-[data-schrift=gross] .aufgliste .werwas{flex:1 1 70%}
-[data-schrift=gross] .chips{order:3;flex:1 0 100%;display:flex;flex-wrap:wrap}
