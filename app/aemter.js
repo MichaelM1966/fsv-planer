@@ -4,6 +4,7 @@
 // Teilen sich mehrere ein Amt, steht es mehrmals mit demselben Schlüssel in der Liste.
 // Davor „Versammlung: JJJJ-MM-TT“ (nächste Generalversammlung) und „Seit: {Name: Jahr}“ (im Ausschuss seit).
 // Ein Amt = { k: fester Schlüssel oder '', name, gruppe, wahlen: [{ wer, am: 'JJJJ-MM-TT', jahre }] }, die letzte Wahl gilt.
+// Ohne bekannte Dauer: bis = Jahr der nächsten Wahl oder Bestätigung. ohne: true = Amt ohne Wahl, fehlt also nichts.
 let amt = {}, letzteWahl = { am: '', jahre: 0 }; // letzteWahl: füllt das nächste neue Amt vor
 const GRUPPEN = ['Vorstand', 'Abteilungen', 'Beisitzer', 'Weitere Ämter'];
 // Die festen Ämter braucht die App: für den Platz auf der Tagesordnung und für das Protokoll.
@@ -21,7 +22,7 @@ function aemterliste() {
 }
 const inhaber = a => a.wahlen.at(-1);
 const plusJahre = (t, n) => { const e = (+t.slice(0, 4) + n) + t.slice(4); return e.endsWith('-02-29') && new Date(e + 'T12:00Z').getUTCDate() !== 29 ? e.slice(0, 8) + '28' : e; };
-const wahlEnde = w => w?.wer && w.am && w.jahre ? plusJahre(w.am, w.jahre) : '';
+const wahlEnde = w => w?.wer && w.bis ? `${w.bis}-12-31` : w?.wer && w.am && w.jahre ? plusJahre(w.am, w.jahre) : '';
 const jahrVon = t => +t.slice(0, 4);
 const seitJahre = () => { try { return JSON.parse(zeileAus(aemterEintrag()?.kommentar ?? '', 'Seit') || '{}'); } catch { return {}; } };
 const versammlung = () => zeileAus(aemterEintrag()?.kommentar ?? '', 'Versammlung');
@@ -31,7 +32,7 @@ function wahljahr() {
   return v >= heute ? jahrVon(v) : jahrVon(v) === j || +heute.slice(5, 7) > 6 ? j + 1 : j;
 }
 // Gewählt wird bei der Generalversammlung, deshalb zählt das Jahr und nicht der Tag. rot = hätte schon früher gewählt werden müssen
-const wahlstand = a => { const w = inhaber(a), e = wahlEnde(w); return !w?.wer ? 'frei' : !e ? (a.k === 'Protokoll' ? '' : 'offen') : jahrVon(e) < wahljahr() && e < inBerlin(new Date()) ? 'rot' : jahrVon(e) <= wahljahr() ? 'wahl' : ''; };
+const wahlstand = a => { const w = inhaber(a), e = wahlEnde(w); return !w?.wer ? 'frei' : !e ? (a.k === 'Protokoll' || w.ohne ? '' : 'offen') : jahrVon(e) < wahljahr() && e < inBerlin(new Date()) ? 'rot' : jahrVon(e) <= wahljahr() ? 'wahl' : ''; };
 const wahlenFaellig = () => aemterliste().filter(a => ['rot', 'wahl'].includes(wahlstand(a)));
 // Wer schon ein Amt hat, ist in der Auswahl grau. Die Protokollführung zählt nicht, die macht jemand zusätzlich.
 const belegt = ausser => new Map(aemterliste().filter((a, i) => i !== ausser && a.k !== 'Protokoll' && inhaber(a)?.wer).map(a => [inhaber(a).wer, a.name]));
@@ -60,7 +61,7 @@ const VORSCHLAG = ['Beisitzer', 'Kassenprüfung', 'Schriftführung', 'Ehrenvorsi
 async function amtAuf(i, neueWahl) {
   if (!personen) await holePersonen();
   const a = aemterliste()[i], w = a && inhaber(a), leer = !w?.wer || !w.am;
-  amt = { art: 'form', form: { i, neu: neueWahl, art: VORSCHLAG[0], name: a?.name ?? VORSCHLAG[0], gruppe: a?.gruppe ?? GRUPPEN[2], wer: neueWahl || a ? w?.wer ?? '' : '', am: neueWahl ? '' : w?.am || (leer ? letzteWahl.am : ''), jahre: w?.jahre || letzteWahl.jahre } };
+  amt = { art: 'form', form: { i, neu: neueWahl, art: VORSCHLAG[0], name: a?.name ?? VORSCHLAG[0], gruppe: a?.gruppe ?? GRUPPEN[2], wer: neueWahl || a ? w?.wer ?? '' : '', am: neueWahl ? '' : w?.am || (leer ? letzteWahl.am : ''), jahre: !neueWahl && w?.bis ? 'bis' : !neueWahl && w?.ohne ? 'ohne' : w?.jahre || letzteWahl.jahre, bis: (!neueWahl && w?.bis) || wahljahr() } };
   zeichne(); oben();
 }
 
@@ -70,7 +71,7 @@ function amtSpeichern() {
   if (fehler) { amt.fehler = fehler; zeichne(); oben(); return; }
   const fest = f.i < 0 && AEMTER.find(x => x[1] === f.art), gleiche = fest ? liste.filter(x => x.k === fest[0]) : [], leer = gleiche.find(x => !inhaber(x)?.wer);
   if (gleiche.some(x => inhaber(x)?.wer === wer)) { amt.fehler = `${wer} hat dieses Amt schon.`; zeichne(); oben(); return; }
-  const wahl = { wer, am: f.am, jahre: +f.jahre || 0 }, a = f.i >= 0 ? liste[f.i] : leer ?? { k: fest?.[0] ?? '', wahlen: [] };
+  const wahl = { wer, am: f.am, jahre: +f.jahre || 0, ...(f.jahre === 'bis' ? { bis: f.bis } : f.jahre === 'ohne' ? { ohne: true } : {}) }, a = f.i >= 0 ? liste[f.i] : leer ?? { k: fest?.[0] ?? '', wahlen: [] };
   a.name = gleiche[0]?.name ?? name; a.gruppe = gleiche[0]?.gruppe ?? f.gruppe;
   if (f.neu || leer || !a.wahlen.length) { if (wer || a.wahlen.length) a.wahlen.push(wahl); } else a.wahlen[a.wahlen.length - 1] = wahl;
   a.wahlen.sort((x, y) => x.am.localeCompare(y.am));
@@ -96,7 +97,7 @@ function amtsform() {
   if (vergeben.size) d.append(el('p', 'm klein', 'Grau: hat schon ein Amt.'), knopf('Zweites Amt erlauben', 'text', () => { f.doppelt = true; neuZeichnen(); }));
   const z = el('div', 'terminzeile gleich'), am = el('input'); am.type = 'date'; d.append(z);
   feldIn(z, 'Gewählt am', am, f.am, v => { f.am = v; });
-  feldIn(z, 'Gewählt für', auswahlfeld([[0, 'offen'], ...[1, 2, 3, 4, 5].map(n => [n, dauer(n)])]), f.jahre, v => { f.jahre = v; });
+  feldIn(z, 'Gewählt für', auswahlfeld([[0, 'offen'], ...[1, 2, 3, 4, 5].map(n => [n, dauer(n)]), ['bis', `bis zur Wahl ${f.bis}`], ['ohne', 'ohne Wahl']]), f.jahre, v => { f.jahre = v; });
   const r = el('div', 'row'); r.append(knopf('Speichern', 'p', amtSpeichern), knopf('Abbrechen', '', () => { amt = {}; zeichne(); oben(); })); d.append(r);
   const aus = [el('h2', 'gross', !a ? 'Person eintragen' : f.neu ? `Neue Wahl: ${a.name}` : 'Amt bearbeiten'), ...meldung(amt), d];
   if (a && f.neu && a.wahlen.length) aus.push(el('p', 'm', 'Die bisherige Wahl bleibt unter „Früher“ stehen.'));
@@ -107,7 +108,7 @@ function amtsform() {
   return aus;
 }
 
-const zeitraum = w => w.am ? `${jahrVon(w.am)}${w.jahre ? ` bis ${jahrVon(w.am) + w.jahre}` : ''}` : 'Datum nicht bekannt';
+const zeitraum = w => w.am ? `${jahrVon(w.am)}${w.bis || w.jahre ? ` bis ${w.bis || jahrVon(w.am) + w.jahre}` : ''}` : 'Datum nicht bekannt';
 // Eine schmale Zeile je Amt, ein Tipp darauf zeigt den Rest.
 function amtszeile(a, i, wieDavor) {
   const w = inhaber(a), stand = wahlstand(a), e = wahlEnde(w), d = el('details', 'amtszeile'), x = el('summary'), links = el('span', 'werwas');
@@ -115,7 +116,7 @@ function amtszeile(a, i, wieDavor) {
   links.append(el('span', w?.wer ? 'wer' : 'wer leer', w?.wer || 'Nicht besetzt')); x.append(links);
   const chip = stand === 'rot' ? ['late', `fällig seit ${jahrVon(e)}`] : stand === 'wahl' ? ['bis ja', `Wahl ${jahrVon(e)}`] : e ? ['bis', `bis ${jahrVon(e)}`] : stand === 'offen' && leitet() ? ['bis leer', w.am ? 'Dauer fehlt' : 'Datum fehlt'] : null;
   if (chip) x.append(el('span', chip[0], chip[1]));
-  d.append(x, el('p', 'stimmen', !w?.wer ? 'Zurzeit hat niemand dieses Amt.' : w.am ? `${a.gruppe === GRUPPEN[1] ? 'Im Amt seit' : 'Gewählt am'} ${datum(w.am)}${w.jahre ? `${a.gruppe === GRUPPEN[1] ? ', gewählt oder bestätigt' : ''} für ${dauer(w.jahre)}` : ''}` : 'Das Wahldatum ist noch nicht eingetragen.'));
+  d.append(x, el('p', 'stimmen', !w?.wer ? 'Zurzeit hat niemand dieses Amt.' : w.am ? `${a.gruppe === GRUPPEN[1] ? 'Im Amt seit' : 'Gewählt am'} ${datum(w.am)}${w.jahre ? `${a.gruppe === GRUPPEN[1] ? ', gewählt oder bestätigt' : ''} für ${dauer(w.jahre)}` : w.bis ? `, nächste Wahl ${w.bis}` : w.ohne ? ', ohne Wahl' : ''}` : 'Das Wahldatum ist noch nicht eingetragen.'));
   const frueher = a.wahlen.slice(0, -1).filter(y => y.wer).reverse();
   if (frueher.length) d.append(el('p', 'stimmen', 'Früher: ' + frueher.map(y => `${y.wer} (${zeitraum(y)})`).join(', ')));
   if (leitet()) {
