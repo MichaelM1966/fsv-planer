@@ -2,7 +2,7 @@
 // Alles steht in einem Eintrag „Einstellung“ (E-02), Namen also nur in der Liste und nicht hier.
 // Erst Zeilen „Sport: Vorname Name“ mit den heutigen Inhabern, zuletzt „Daten: […]“ mit allen Ämtern und Wahlen.
 // Teilen sich mehrere ein Amt, steht es mehrmals mit demselben Schlüssel in der Liste.
-// Davor „Versammlung: JJJJ-MM-TT“ (nächste Generalversammlung) und „Seit: {Name: Jahr}“ (im Ausschuss seit).
+// Davor „Versammlung: JJJJ-MM-TT“ (nächste Generalversammlung) und „Seit: {Name: Jahr}“ (im Ausschuss seit, zurzeit nicht angezeigt).
 // Ein Amt = { k: fester Schlüssel oder '', name, gruppe, wahlen: [{ wer, am: 'JJJJ-MM-TT', jahre }] }, die letzte Wahl gilt.
 // Ohne bekannte Dauer: bis = Jahr der nächsten Wahl oder Bestätigung. ohne: true = Amt ohne Wahl, fehlt also nichts.
 let amt = {}, letzteWahl = { am: '', jahre: 0 }; // letzteWahl: füllt das nächste neue Amt vor
@@ -144,33 +144,6 @@ function versammlungskarte() {
   return k;
 }
 
-// Im Ausschuss seit: eingetragenes Jahr, sonst die früheste bekannte Wahl
-const seitWann = n => { const j = [seitJahre()[n], ...aemterliste().flatMap(a => a.wahlen).filter(w => w.wer === n && w.am).map(w => jahrVon(w.am))].filter(Boolean); return j.length ? Math.min(...j) : 0; };
-function seitDiagramm() {
-  const alle = mitglieder(), jetzt = jahrVon(inBerlin(new Date())), da = alle.map(n => [n, seitWann(n)]).filter(x => x[1]).sort((x, y) => x[1] - y[1] || x[0].localeCompare(y[0], 'de')), k = el('section', 'ordnung umfrage seit');
-  k.append(el('h2', '', 'Wer ist seit wann dabei?'));
-  if (da.length) {
-    const von = Math.min(da[0][1], jetzt - 4), l = el('ul', 'zeitbalken');
-    l.append(...da.map(([n, j]) => { const li = el('li'), b = el('span', 'bahn'), s = el('span'); s.style.marginLeft = `${Math.min((j - von) / (jetzt - von), .97) * 100}%`; b.append(s); b.setAttribute('aria-hidden', 'true'); li.append(el('span', 'name', n), b, el('span', 'jahr', j)); return li; }));
-    const achse = el('div', 'achse'); achse.setAttribute('aria-hidden', 'true'); achse.append(el('span', '', von), el('span', '', 'heute')); k.append(l, achse);
-  }
-  const fehlt = alle.length - da.length;
-  if (fehlt) k.append(el('p', 'm klein', `Bei ${fehlt === 1 ? 'einer Person' : `${fehlt} Personen`} ist das Jahr noch nicht eingetragen.`));
-  if (leitet()) k.append(knopf('Jahre eintragen', 'text', () => { amt = { art: 'seit', werte: { ...seitJahre() } }; zeichne(); oben(); }));
-  return k;
-}
-function seitForm() {
-  const f = el('section', 'neu offen'), jetzt = jahrVon(inBerlin(new Date())), r = el('div', 'row');
-  f.append(el('p', '', 'Seit welchem Jahr ist die Person im Ausschuss? Leere Felder nimmt die App aus der frühesten Wahl.'));
-  for (const n of mitglieder()) { const i = el('input'); i.type = 'number'; i.inputMode = 'numeric'; i.min = 1966; i.max = jetzt; i.placeholder = seitWann(n) || 'Jahr'; feldIn(f, n, i, amt.werte[n] ?? '', v => { amt.werte[n] = v; }).parentElement.className = 'jahrzeile'; }
-  r.append(knopf('Speichern', 'p', () => {
-    const w = Object.entries(amt.werte).filter(([, j]) => j !== ''), falsch = w.find(([, j]) => !(Number.isInteger(+j) && +j >= 1966 && +j <= jetzt));
-    if (falsch) { amt.fehler = `Bei ${falsch[0]} stimmt das Jahr nicht. Möglich ist 1966 bis ${jetzt}.`; zeichne(); oben(); return; }
-    speichereAemter(aemterliste(), 'Die Jahre sind eingetragen.', undefined, Object.fromEntries(w.map(([n, j]) => [n, +j])));
-  }), knopf('Abbrechen', '', () => { amt = {}; zeichne(); oben(); })); f.append(r);
-  return [el('h2', 'gross', 'Im Ausschuss seit'), ...meldung(amt), f];
-}
-
 // Wer im Verteiler steht und kein Amt hat, ist meistens Beisitzer.
 function beisitzerVorschlag() {
   const hat = belegt(-1), ohne = briefdaten().verteiler.filter(n => !hat.has(n));
@@ -183,7 +156,7 @@ function beisitzerVorschlag() {
 }
 
 function aemterseite() {
-  if (leitet() && ['form', 'seit'].includes(amt.art)) return [knopf('Zurück', 'text', () => { amt = {}; zeichne(); oben(); }), ...(amt.art === 'form' ? amtsform() : seitForm())];
+  if (leitet() && amt.art === 'form') return [knopf('Zurück', 'text', () => { amt = {}; zeichne(); oben(); }), ...amtsform()];
   const aus = [...meldung(amt)];
   if (amt.art === 'laeuft') return [...aus, el('div', 'box hell', 'Einen Moment …')];
   aus.push(versammlungskarte());
@@ -194,6 +167,5 @@ function aemterseite() {
     const k = el('section', `aemter g${n}`); k.append(el('h2', '', g), ...teil.map(([a, i], j) => amtszeile(a, i, a.name === teil[j - 1]?.[0].name))); aus.push(k);
   }
   if (leitet()) { const r = el('div', 'row'); r.append(knopf('Person oder Amt eintragen', '', () => amtAuf(-1, false))); aus.push(r, ...beisitzerVorschlag()); }
-  aus.push(seitDiagramm());
   return aus;
 }

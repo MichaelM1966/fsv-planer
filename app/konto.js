@@ -648,7 +648,7 @@ function holeNeu() { const t = NEUES[tab]?.find(x => angefangen.has(x)), n = ang
 function zeige(k) {
   merkeSeite(k); legeNeuWeg(); tab = k; if (!['laeuft', 'eingabe'].includes(termin.art) && !termin.weg) termin = {}; eben.clear(); if (!['laeuft', 'aendern', 'brief'].includes(vorb.art)) vorb = {}; if (sammel.art !== 'laeuft') sammel = {};
   if (neu.art !== 'laeuft') neu = holeNeu();
-  if (!['laeuft', 'neu', 'termine', 'antwort'].includes(umf.art)) umf = {}; if (anw.art !== 'laeuft') anw = {}; if (!['laeuft', 'form', 'seit'].includes(amt.art)) amt = {}; if (prot.art !== 'laeuft') prot = {};
+  if (!['laeuft', 'neu', 'termine', 'antwort'].includes(umf.art)) umf = {}; if (anw.art !== 'laeuft') anw = {}; if (!['laeuft', 'form'].includes(amt.art)) amt = {}; if (prot.art !== 'laeuft') prot = {};
   zeichne();
 }
 

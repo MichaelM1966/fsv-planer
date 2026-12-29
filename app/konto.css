@@ -165,14 +165,6 @@ main h2:not(.gross,section h2)::before{content:"";display:inline-block;width:20p
 .ordnung .zurwahl{display:block;margin:2px 0 0}
 .ordnung .zurwahl li{padding:2px 0;font-size:16px}
 .klein{font-size:14px;margin-top:8px!important}
-.ordnung .zeitbalken{gap:4px}
-.ordnung .zeitbalken li{display:grid;grid-template-columns:minmax(0,9.5em) 1fr 2.6em;align-items:center;gap:8px;padding:2px 0;font-size:15px;line-height:1.2}
-.bahn{height:12px;border-radius:4px;background:color-mix(in srgb,var(--akzent) 14%,var(--karte))}
-.bahn span{display:block;height:100%;border-radius:4px;background:var(--akzent)}
-.jahr{text-align:right;font-weight:600;font-variant-numeric:tabular-nums}
-.achse{display:flex;justify-content:space-between;margin:2px calc(2.6em + 8px) 0 calc(9.5em + 8px);color:var(--mut);font-size:15px}
-.neu .jahrzeile{display:grid;grid-template-columns:1fr 110px;align-items:center;gap:10px;margin-top:6px}
-.neu .jahrzeile input{min-height:46px;margin:0}
 .neu .haken{display:flex;align-items:center;gap:12px;min-height:44px;margin:0}
 .neu .haken input{width:24px;min-height:24px;height:24px;margin:0;accent-color:var(--akzent)}
 option:disabled{color:#8a8a8a}
