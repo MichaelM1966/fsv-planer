@@ -624,7 +624,7 @@ function zeile(p) {
 }
 
 // Die Zurück-Taste am Handy führt eine Seite zurück, statt die App zu schließen. pfad = die Seiten im Verlauf.
-const pfad = ['start'], EBENE = { start: 0, archiv: 2, punkte: 2, umfrage: 2, anwesenheit: 3, protokoll: 2 }, ebene = k => EBENE[k] ?? 1;
+const pfad = ['start'], EBENE = { start: 0, archiv: 2, punkte: 2, umfrage: 2, anwesenheit: 3, protokoll: 2, einstellungen: 4 }, ebene = k => EBENE[k] ?? 1;
 let springt = false; // history.go wirkt erst kurz danach. Bis dahin ruht der Verlauf, sonst landet man außerhalb der App.
 function merkeSeite(k) {
   if (springt) return;
@@ -662,10 +662,11 @@ function zeichne() {
   // Eben Erledigtes bleibt sichtbar, bis die Seite neu geöffnet wird, damit man es zurücknehmen kann.
   const gezeigt = punkte.filter(p => (p.wer === konto.name || meldungen.get(p.nr)?.eigen) && p.typ === 'Aufgabe' && !p.archiv && (offen(p) || meldungen.has(p.nr))).sort(nachDatum);
   // Die Begrüßung steht nur auf der Startseite, sonst nennt der kleine Kopf den Bereich.
-  $('hi').textContent = { start: 'Hallo ' + konto.name.split(' ')[0], alle: 'Aufgaben', aemter: 'Ausschuss', infos: 'Infos', archiv: 'Archiv' }[tab] ?? 'Sitzung';
+  $('hi').textContent = { start: 'Hallo ' + konto.name.split(' ')[0], alle: 'Aufgaben', aemter: 'Ausschuss', infos: 'Infos', archiv: 'Archiv', einstellungen: 'Einstellungen' }[tab] ?? 'Sitzung';
   $('sub').replaceChildren(...(meine.length ? [el('b', '', meine.length), meine.length === 1 ? ' offene Aufgabe' : ' offene Aufgaben'] : ['Bei dir ist nichts offen. Danke!']));
   $('nav').replaceChildren(...[['start', 'Start'], ['sitzung', 'Sitzung'], ['alle', 'Aufgaben'], ['aemter', 'Ausschuss'], ['infos', 'Infos']].map(([k, n]) => { const b = knopf(n, '', () => zeige(k)); b.setAttribute('aria-pressed', k === (['punkte', 'umfrage', 'anwesenheit', 'protokoll'].includes(tab) ? 'sitzung' : tab)); return b; }));
   document.body.dataset.seite = { alle: 'aufgaben', archiv: 'aufgaben', punkte: 'sitzung', umfrage: 'sitzung', anwesenheit: 'sitzung', protokoll: 'sitzung' }[tab] ?? tab;
+  $('mehr').replaceChildren(...(tab === 'einstellungen' ? [] : [knopf('Einstellungen', '', () => gehe('einstellungen'))]));
   const infos = punkte.filter(p => istInfo(p) && da(p) && (!vorbei(p) || eben.has(p.nr))).sort((a, b) => nachDatum(a, b) || nachSeit(a, b));
   if (tab === 'start') {
     const abstimmen = offeneUmfrage() && !meineAntwort(offeneUmfrage());
@@ -682,7 +683,7 @@ function zeichne() {
       neubereich(), stand());
     return;
   }
-  const seite = { sitzung: sitzungsreiter, punkte: punkteseite, umfrage: umfrageseite, anwesenheit: anwesenheitsseite, aemter: aemterseite, protokoll: protokollseite }[tab];
+  const seite = { sitzung: sitzungsreiter, punkte: punkteseite, umfrage: umfrageseite, anwesenheit: anwesenheitsseite, aemter: aemterseite, protokoll: protokollseite, einstellungen: einstellungsseite }[tab];
   if (seite) { $('app').replaceChildren(...seite(), stand()); return; }
   if (tab === 'alle') {
     const eigene = p => offen(p) || meldungen.has(p.nr); // eben Erledigtes bleibt für „Rückgängig“ stehen
@@ -762,7 +763,7 @@ async function pushAus() {
 }
 
 function zeichnePush() {
-  const d = $('push'); d.replaceChildren();
+  const d = $('push'); d.replaceChildren(); d.className = push.an ? 'an' : ''; // Eingeschaltet steht es nur noch in den Einstellungen.
   if (!geraete) return;
   if (push.art === 'laeuft') { d.append(el('p', '', 'Einen Moment …')); return; }
   if (push.fehler) { const f = el('p', '', push.fehler); f.setAttribute('role', 'alert'); d.append(f); }

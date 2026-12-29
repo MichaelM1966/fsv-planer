@@ -1,12 +1,12 @@
 /* Schwarz-Weiß wie das Wappen, dazu Aegean Sea (Blau), kein Gelb, kein Grün. Schrift: Barlow Condensed (SIL Open Font License) */
 @font-face{font-family:Trikot;src:url(trikot.woff2) format("woff2");font-weight:800;font-style:italic;font-display:swap}
-:root{color-scheme:light dark;--bg:light-dark(#ebf1f4,#12171a);--karte:light-dark(#fff,#202020);--ink:light-dark(#111,#f5f5f5);--mut:light-dark(#525252,#bababa);--line:light-dark(#d3dce1,#38424a);--knopf:light-dark(#111,#fff);--aufknopf:light-dark(#fff,#111);--rot:#c8102e;--akzent:#508fa2;--titel:Trikot,"Arial Narrow",system-ui,sans-serif}
+:root{color-scheme:light dark;--bg:light-dark(var(--grund),#12171a);--karte:light-dark(#fff,#202020);--ink:light-dark(#111,#f5f5f5);--mut:light-dark(#525252,#bababa);--line:light-dark(var(--rand),#38424a);--knopf:light-dark(#111,#fff);--aufknopf:light-dark(#fff,#111);--rot:#c8102e;--titel:Trikot,"Arial Narrow",system-ui,sans-serif}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 system-ui,Arial,sans-serif}
 .in{max-width:720px;margin:auto;padding-inline:16px}
 :focus-visible{outline:3px solid #fff;outline-offset:2px;box-shadow:0 0 0 7px #111}
 
-header{position:relative;overflow:hidden;background:#0a0a0a;color:#fff;padding-top:14px;border-bottom:4px solid var(--akzent)}
+header{position:relative;overflow:hidden;background:var(--kopf);color:#fff;padding-top:14px;border-bottom:4px solid var(--akzent)}
 header .in{position:relative}
 .wappen{position:absolute;right:max(16px,calc(50% - 344px));top:16px;width:clamp(112px,34vw,150px)}
 .feld{position:absolute;right:max(calc(16px + clamp(112px,34vw,150px)*.72),calc(50% - 236px));top:calc(16px + clamp(112px,34vw,150px)*.78);width:clamp(48px,14vw,62px);aspect-ratio:1}
@@ -14,10 +14,9 @@ header .in{position:relative}
 .demo{margin:0 0 22px;font-size:14px;max-width:50%}
 h1{margin:0;padding-right:150px;font:italic 800 clamp(42px,12.6vw,68px)/.9 var(--titel);text-transform:uppercase;overflow-wrap:anywhere}
 #sub{margin:14px 0 22px;padding-right:90px;font-weight:600;line-height:1.35}
-#sub b{display:inline-block;margin-right:4px;padding:3px 12px 1px;border-radius:6px;background:var(--akzent);color:#111;font:italic 800 32px/1.1 var(--titel);vertical-align:-5px}
+#sub b{display:inline-block;margin-right:4px;padding:3px 12px 1px;border-radius:6px;background:var(--hell);color:#111;font:italic 800 32px/1.1 var(--titel);vertical-align:-5px}
 nav{display:flex;gap:4px}
 nav button{flex:auto;min-height:50px;border:0;border-radius:12px 12px 0 0;background:#4c4c4c;color:#fff;padding:0 2px;font:italic 800 clamp(16px,4.75vw,21px)/1 var(--titel);cursor:pointer}
-nav button[aria-pressed=true]{background:var(--akzent);color:#111}
 
 main{padding-block:16px 24px}
 footer{display:grid;gap:16px;padding-bottom:60px;color:var(--mut);font-size:16px}
@@ -37,13 +36,13 @@ li .text{margin-top:6px}
 .notiz{white-space:pre-line}
 .row{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
 .row button{flex:1 1 130px;min-height:52px;padding:8px 12px;border:2px solid var(--knopf);border-radius:12px;background:none;color:var(--ink);font:600 17px system-ui,Arial,sans-serif;cursor:pointer}
-.row button.p{flex-basis:100%;border-color:var(--akzent);background:var(--akzent);color:#111;font:italic 800 25px/1 var(--titel)}
+.row button.p{flex-basis:100%;border-color:var(--akzent);background:var(--akzent);color:var(--aufakzent);font:italic 800 25px/1 var(--titel)}
 button:active{transform:scale(.97)}
 .box{margin-top:14px;padding:12px 14px;border-radius:12px;background:var(--bg);font-size:16px}
-.tor{background:var(--akzent);color:#111}
+.tor{background:var(--akzent);color:var(--aufakzent)}
 .tor strong{display:block;font:italic 800 38px/1 var(--titel)}
 .termin{margin-bottom:16px;padding:14px 16px;border-radius:14px;background:#111;color:#fff;border:1px solid light-dark(#111,#5a5a5a)}
-.termin h2{margin:0;color:var(--akzent);font:italic 800 22px/1 var(--titel)}
+.termin h2{margin:0;color:var(--hell);font:italic 800 22px/1 var(--titel)}
 .termin p{margin:6px 0 0}
 .termin .wo{font-size:18px;font-weight:600;overflow-wrap:anywhere}
 .termin .wann{font-size:20px;font-weight:700;line-height:1.3}
@@ -62,7 +61,7 @@ button:active{transform:scale(.97)}
 .neu :is(input,select),.wohin :is(input,select){display:block;width:100%;min-height:52px;margin-top:6px;padding:8px 12px;border:2px solid var(--mut);border-radius:10px;background:var(--karte);color:var(--ink);font:600 18px system-ui,Arial,sans-serif}
 .neu .warnung{padding:8px 12px;border-radius:10px;background:var(--rot);color:#fff;font-weight:600}
 .termin .row button{border-color:#fff;color:#fff}
-.termin .row button.p{border-color:var(--akzent);background:var(--akzent);color:#111}
+.termin .row button.p{border-color:var(--hell);background:var(--hell);color:#111}
 .termin .warnung{padding:8px 12px;border-radius:10px;background:var(--rot);font-weight:600}
 .text{display:block;min-height:44px;padding:0;border:0;background:none;color:inherit;font:600 16px system-ui,Arial,sans-serif;text-decoration:underline;cursor:pointer}
 textarea{display:block;width:100%;margin-top:8px;padding:10px;border:2px solid var(--mut);border-radius:10px;background:var(--karte);color:var(--ink);font:17px/1.4 system-ui,Arial,sans-serif}
@@ -87,7 +86,7 @@ textarea{display:block;width:100%;margin-top:8px;padding:10px;border:2px solid v
 }
 .wahl{display:flex;gap:8px;margin-top:8px}
 .wahl button{flex:1 1 0;min-width:0;min-height:48px;padding:4px 2px;border:2px solid var(--mut);border-radius:10px;background:none;color:var(--ink);font:600 16px system-ui,Arial,sans-serif;cursor:pointer}
-.wahl button[aria-pressed=true]{border-color:var(--akzent);background:var(--akzent);color:#111}
+.wahl button[aria-pressed=true]{border-color:var(--akzent);background:var(--akzent);color:var(--aufakzent)}
 .wahl button.nein[aria-pressed=true],.wahl button.entschuldigt[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:var(--karte)}
 .neu .frage{margin:18px 0 0;font-size:18px;font-weight:600}
 .terminzeile{display:grid;grid-template-columns:3fr 2fr;gap:10px}
@@ -122,26 +121,30 @@ textarea{display:block;width:100%;margin-top:8px;padding:10px;border:2px solid v
 .box.hell p{margin:0 0 6px}
 .neu textarea{field-sizing:content;min-height:72px}
 .amt{margin:0}
-/* Jeder Bereich hat eine ruhige Farbe: Aufgaben Blau, Sitzung Violett, Ausschuss Kupfer, Start und Knöpfe Aegean Sea */
-:root{--blau:#4a6c9b;--violett:#7a6396;--kupfer:#9c5f45}
-body{--farbe:var(--akzent);--schrift:#111}
-[data-seite=sitzung]{--farbe:var(--violett);--schrift:#fff}
-[data-seite=aufgaben]{--farbe:var(--blau);--schrift:#fff}
-[data-seite=aemter]{--farbe:var(--kupfer);--schrift:#fff}
+/* Farbpaletten, Auswahl in farben.js. akzent = Knöpfe und Start, hell = auf dunklem Grund, dazu eine Farbe je Bereich. auf… = Schrift darauf. Nie Grün, Rot nur für Überfälliges. */
+:root{--kopf:#0b1a28;--verlauf:#0b1a28,#23466b;--hell:#7fb3c8;--grund:#eaf1f6;--rand:#cfdde7;--akzent:light-dark(#2f6f8f,#35799c);--aufakzent:#fff;--auf:#fff;--violett:light-dark(#23466b,#4579ad);--blau:var(--akzent);--kupfer:light-dark(#54768f,#587890);--info:var(--akzent)}
+[data-farbe=trikot]{--kopf:#0a0a0a;--verlauf:#111 45%,#1d3a45;--hell:#508fa2;--grund:#f3f4f5;--rand:#dcdfe1;--akzent:#508fa2;--aufakzent:#111;--auf:#111;--violett:#508fa2;--kupfer:#508fa2}
+[data-farbe=abend]{--kopf:#17171c;--verlauf:#17171c,#4d3449;--hell:#7fb3c8;--grund:#f7f2ee;--rand:#e6dbd3;--akzent:light-dark(#34506e,#4f7399);--violett:light-dark(#7b4b6a,#9a6387);--kupfer:light-dark(#a65a3c,#ab5d40);--info:light-dark(#3c7a8e,#437f93)}
+[data-farbe=stadion]{--kopf:#0a0a0a;--verlauf:#0a0a0a,#12355f;--hell:#4fb3cd;--grund:#f1f4f9;--rand:#d5dce8;--akzent:light-dark(#1c5fa8,#2f76c4);--violett:light-dark(#6b4bb0,#8061c9);--kupfer:light-dark(#b4491f,#ba5025);--info:light-dark(#0b7a94,#1481a0)}
+body{--farbe:var(--akzent);--schrift:var(--aufakzent)}
+[data-seite=sitzung]{--farbe:var(--violett);--schrift:var(--auf)}
+[data-seite=aufgaben]{--farbe:var(--blau);--schrift:var(--auf)}
+[data-seite=aemter]{--farbe:var(--kupfer);--schrift:var(--auf)}
+.linien path:last-child{fill:var(--hell)}
 header{border-color:var(--farbe)}
 nav button[aria-pressed=true]{background:var(--farbe);color:var(--schrift)}
 .aufgabe{--farbe:var(--blau)}
-.info{--farbe:var(--akzent)}
+.info{--farbe:var(--info)}
 .thema{--farbe:var(--violett)}
 .aufgabe,.info,.thema{border-left:5px solid var(--farbe)}
 .bis{background:color-mix(in srgb,var(--farbe) 17%,var(--karte))}
-.termin{background:linear-gradient(135deg,#111 45%,#1d3a45)}
+.termin{background:linear-gradient(135deg,var(--verlauf))}
 .ueberblick{background:color-mix(in srgb,var(--akzent) 9%,var(--karte))}
 .ordnung,.neu.offen{border-color:var(--farbe)}
 main h2:not(.gross,section h2)::before{content:"";display:inline-block;width:20px;height:5px;margin-right:8px;border-radius:3px;background:var(--farbe);vertical-align:middle}
 .aemter{--farbe:var(--kupfer);margin-top:14px;padding:12px 14px 4px;border-radius:14px;border:1px solid var(--line);border-left:5px solid var(--farbe);background:var(--karte)}
 .aemter.g1{--farbe:var(--blau)}
-.aemter.g2{--farbe:var(--akzent)}
+.aemter.g2{--farbe:var(--info)}
 .aemter.g3{--farbe:var(--violett)}
 .aemter h2{margin:0 0 4px;font-size:21px}
 .amtszeile{margin:0;border-top:1px solid var(--line)}
@@ -153,8 +156,7 @@ main h2:not(.gross,section h2)::before{content:"";display:inline-block;width:20p
 .wer{font-weight:700;font-size:17px}
 .wer.leer{color:var(--mut);font-weight:600}
 .amtszeile :is(.bis,.late){flex:none;font-size:14px;padding:2px 9px}
-.bis.ja{background:var(--farbe);color:#fff}
-.g2 .bis.ja{color:#111}
+.bis.ja{background:var(--farbe);color:var(--auf)}
 .bis.leer{background:none;color:var(--mut);padding-right:0!important}
 .amtszeile[open]{padding-bottom:6px}
 .amtszeile .stimmen{margin:2px 0 0}
@@ -189,3 +191,10 @@ option:disabled{color:#8a8a8a}
 .neu details summary{min-height:48px;background:var(--bg)}
 .eintrag .wahl{margin-bottom:6px}
 .neu.aendern .row{margin-top:16px}
+.farbwahl{margin-top:8px}
+.palette{display:flex;align-items:center;gap:10px;width:100%;min-height:64px;margin-top:10px;padding:8px 12px;border:2px solid var(--line);border-radius:12px;background:var(--karte);color:var(--ink);font:16px/1.25 system-ui,Arial,sans-serif;text-align:left;cursor:pointer}
+.palette[aria-pressed=true]{border-color:var(--ink)}
+.muster{flex:none;display:flex;border:1px solid var(--mut);border-radius:8px;overflow:hidden}
+.muster span{width:16px;height:36px}
+.haekchen{flex:none;width:18px;font-size:20px;font-weight:700}
+body:not([data-seite=einstellungen]) #push.an{display:none}
