@@ -567,11 +567,14 @@ function tage(von, bis) {
 function infozeile(p, kurz) {
   const li = el('li', 'info'); li.append(el('div', 'w', p.was));
   const von = infoVon(p), m = el('div', 'm');
-  if (p.bis) m.append(el('span', 'bis', tage(p.von, p.bis)), von ? ' · ' : '');
-  if (von) m.append('von ' + von);
+  if (p.bis) m.append(el('span', 'bis', tage(p.von, p.bis)));
+  if (von) m.append(el('span', '', 'von ' + von));
   if (m.childNodes.length) li.append(m);
-  const o = !kurz && !p.archiv && infobereich(p); if (o) li.append(o);
-  if (!kurz && meldungen.get(p.nr)?.art !== 'aendern' && (p.archiv || !vorbei(p) || eben.has(p.nr))) li.append(archivknopf(p));
+  if (kurz) return li;
+  // Hinweise und Formular über die ganze Breite, „Bearbeiten“ und „Archivieren“ nebeneinander darunter.
+  const r = el('div', 'nebeneinander'), teile = [!p.archiv && infobereich(p), meldungen.get(p.nr)?.art !== 'aendern' && (p.archiv || !vorbei(p) || eben.has(p.nr)) && archivknopf(p)];
+  for (const t of teile.filter(Boolean)) if (t.className) li.append(t); else for (const x of [...t.children]) (x.matches('button') ? r : li).append(x);
+  if (r.childNodes.length) li.append(r);
   return li;
 }
 

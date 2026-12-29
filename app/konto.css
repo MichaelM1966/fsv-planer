@@ -198,3 +198,12 @@ option:disabled{color:#8a8a8a}
 .muster span{width:16px;height:36px}
 .haekchen{flex:none;width:18px;font-size:20px;font-weight:700}
 body:not([data-seite=einstellungen]) #push.an{display:none}
+/* Infokarten: flach, Knöpfe nebeneinander */
+.info{padding:10px 14px 4px}
+.info .w{font-size:18px}
+.info .m{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin-top:4px;font-size:15px}
+.info .bis{font-size:14px;padding:2px 9px}
+.info .box{margin-top:8px;padding:8px 12px}
+.info:not(:has(.nebeneinander)){padding-bottom:10px}
+.nebeneinander{display:flex;flex-wrap:wrap;column-gap:28px}
+.info .nebeneinander .text{margin-top:0}
