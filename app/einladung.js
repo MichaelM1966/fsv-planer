@@ -39,16 +39,11 @@ const Einladung = (() => {
   const W = `xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="${R}"`, CT = 'application/vnd.openxmlformats-officedocument.wordprocessingml.', A = 'http://schemas.openxmlformats.org/drawingml/2006/';
   const beziehungen = liste => `${KOPF}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${liste.map(([t, z], i) => `<Relationship Id="rId${i + 1}" Type="${R}/${t}" Target="${z}"/>`).join('')}</Relationships>`;
 
-  async function word(d) {
-    const bild = await wappen(), hoch = 952500, breit = Math.round(hoch * bild.b / bild.h), leer = absatz();
+  async function verpacke(dokument, verteiler, seitenzahl) {
+    const bild = await wappen(), hoch = 952500, breit = Math.round(hoch * bild.b / bild.h);
     const ebene = (n, art, links) => `<w:lvl w:ilvl="${n}"><w:start w:val="1"/><w:numFmt w:val="${art}"/><w:lvlText w:val="%${n + 1}."/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${links}" w:hanging="360"/></w:pPr></w:lvl>`;
-    const punkt = z => { const t = teile(z); return absatz(lauf(t.text), `<w:numPr><w:ilvl w:val="${t.unter ? 1 : 0}"/><w:numId w:val="1"/></w:numPr><w:spacing w:line="360" w:lineRule="auto"/>`); };
     const klein = '<w:sz w:val="18"/>', fuss = [];
-    for (let i = 0; i < d.verteiler.length; i += 3) fuss.push(absatz(d.verteiler.slice(i, i + 3).map(n => lauf(n, klein)).join(TAB), '<w:tabs><w:tab w:val="left" w:pos="3402"/><w:tab w:val="left" w:pos="6804"/></w:tabs>'));
-    const dokument = [leer, leer, leer, absatz(lauf('An alle Ausschussmitglieder')), leer, absatz(lauf('Zöbingen, den ' + d.briefdatum), '<w:jc w:val="right"/>'), leer, leer,
-      absatz(lauf(`Einladung zu unserer ${d.titel}:`, FETT)), leer, absatz(lauf(d.termin, FETT)), leer, leer, leer,
-      absatz(lauf('TOP: ', FETT) + lauf('(') + lauf('T', FETT) + lauf('ages') + lauf('O', FETT) + lauf('rdnungs') + lauf('P', FETT) + lauf('unkte)')), leer, ...d.top.map(punkt), leer, leer, leer,
-      absatz(lauf('Bitte vollzählig und pünktlich erscheinen! ', FETT) + lauf('Wer nicht kommen kann - bitte absagen!')), leer, leer, absatz(lauf('Mit sportlichem Gruß')), leer, absatz(lauf(d.unterschrift))].join('');
+    for (let i = 0; i < verteiler.length; i += 3) fuss.push(absatz(verteiler.slice(i, i + 3).map(n => lauf(n, klein)).join(TAB), '<w:tabs><w:tab w:val="left" w:pos="3402"/><w:tab w:val="left" w:pos="6804"/></w:tabs>'));
     const mass = `cx="${breit}" cy="${hoch}"`;
     const grafik = `<w:r><w:drawing><wp:anchor xmlns:wp="${A}wordprocessingDrawing" distT="0" distB="0" distL="114300" distR="114300" simplePos="0" relativeHeight="2" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/><wp:positionH relativeFrom="column"><wp:posOffset>${5760720 - breit}</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>381000</wp:posOffset></wp:positionV><wp:extent ${mass}/><wp:effectExtent l="0" t="0" r="0" b="0"/><wp:wrapNone/><wp:docPr id="1" name="Wappen" descr="Vereinswappen"/><wp:cNvGraphicFramePr/><a:graphic xmlns:a="${A}main"><a:graphicData uri="${A}picture"><pic:pic xmlns:pic="${A}picture"><pic:nvPicPr><pic:cNvPr id="1" name="Wappen"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId1"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext ${mass}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:anchor></w:drawing></w:r>`;
     const typen = [['document', 'document.main'], ['styles', 'styles'], ['numbering', 'numbering'], ['header1', 'header'], ['footer1', 'footer']], P = 'application/vnd.openxmlformats-package.relationships+xml';
@@ -61,10 +56,25 @@ const Einladung = (() => {
       ['word/styles.xml', `${KOPF}<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Century Gothic" w:hAnsi="Century Gothic" w:eastAsia="Century Gothic" w:cs="Century Gothic"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="de-DE"/></w:rPr></w:rPrDefault><w:pPrDefault/></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Standard"><w:name w:val="Normal"/></w:style></w:styles>`],
       ['word/numbering.xml', `${KOPF}<w:numbering ${W}><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="multilevel"/>${ebene(0, 'decimal', 720)}${ebene(1, 'lowerLetter', 1440)}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>`],
       ['word/header1.xml', `${KOPF}<w:hdr ${W}>${absatz(grafik + lauf(VEREIN, '<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/><w:sz w:val="48"/>'))}</w:hdr>`],
-      ['word/footer1.xml', `${KOPF}<w:ftr ${W}>${d.verteiler.length ? absatz(lauf('Verteiler:', klein + '<w:u w:val="single"/>')) + absatz() + fuss.join('') : absatz()}</w:ftr>`],
+      ['word/footer1.xml', `${KOPF}<w:ftr ${W}>${verteiler.length ? absatz(lauf('Verteiler:', klein + '<w:u w:val="single"/>')) + absatz() + fuss.join('') : absatz()}${seitenzahl ? absatz(lauf('Seite ', klein) + '<w:r><w:rPr><w:sz w:val="18"/></w:rPr><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> PAGE </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>', '<w:jc w:val="right"/>') : ''}</w:ftr>`],
       ['word/media/image1.jpeg', bild.daten],
     ]), { type: CT.slice(0, -1) + '.document' });
   }
+
+  async function word(d) {
+    const leer = absatz();
+    const punkt = z => { const t = teile(z); return absatz(lauf(t.text), `<w:numPr><w:ilvl w:val="${t.unter ? 1 : 0}"/><w:numId w:val="1"/></w:numPr><w:spacing w:line="360" w:lineRule="auto"/>`); };
+    const dokument = [leer, leer, leer, absatz(lauf('An alle Ausschussmitglieder')), leer, absatz(lauf('Zöbingen, den ' + d.briefdatum), '<w:jc w:val="right"/>'), leer, leer,
+      absatz(lauf(`Einladung zu unserer ${d.titel}:`, FETT)), leer, absatz(lauf(d.termin, FETT)), leer, leer, leer,
+      absatz(lauf('TOP: ', FETT) + lauf('(') + lauf('T', FETT) + lauf('ages') + lauf('O', FETT) + lauf('rdnungs') + lauf('P', FETT) + lauf('unkte)')), leer, ...d.top.map(punkt), leer, leer, leer,
+      absatz(lauf('Bitte vollzählig und pünktlich erscheinen! ', FETT) + lauf('Wer nicht kommen kann - bitte absagen!')), leer, leer, absatz(lauf('Mit sportlichem Gruß')), leer, absatz(lauf(d.unterschrift))].join('');
+    return verpacke(dokument, d.verteiler);
+  }
+
+  // Allgemeines Blatt aus Bausteinen { t, f: fett, g: Größe, ein: Einzug, nr: davor, breit: Platz dafür, vor: Abstand, halt: nicht vom Folgenden trennen }, Maße in Punkt
+  const blattWord = (bausteine, verteiler) => verpacke([absatz(), absatz(), absatz(), ...bausteine.map(b => absatz(
+    (b.nr ? lauf(b.nr, FETT) + TAB : '') + lauf(b.t, (b.f ? FETT : '') + (b.g ? `<w:sz w:val="${b.g * 2}"/>` : '')),
+    `${b.halt ? '<w:keepNext/>' : ''}${b.nr ? `<w:tabs><w:tab w:val="left" w:pos="${((b.ein ?? 0) + b.breit) * 20}"/></w:tabs>` : ''}<w:spacing w:before="${(b.vor ?? 0) * 20}" w:after="40"/><w:ind w:left="${((b.ein ?? 0) + (b.breit ?? 0)) * 20}"${b.nr ? ` w:hanging="${b.breit * 20}"` : ''}/>`))].join(''), verteiler, true);
 
   // PDF: A4 mit den eingebauten Schriften, Maße in Punkt, von oben gemessen
   const code = z => { const n = z.codePointAt(0); if ((n >= 32 && n < 127) || (n >= 160 && n < 256)) return n; const i = n ? EXTRA.indexOf(z) : -1; return i < 0 ? 63 : 128 + i; };
@@ -82,8 +92,10 @@ const Einladung = (() => {
     return zeilen;
   }
 
-  async function pdf(d) {
-    const bild = await wappen(), L = 71, B = 453, H = 842, seiten = [], bh = 75, bb = bh * bild.b / bild.h; let s, y;
+  const L = 71, B = 453, H = 842;
+  // Ein Blatt mit Kopf, Wappen und Verteiler. y = wo es weitergeht
+  async function neuesBlatt(verteiler) {
+    const bild = await wappen(), seiten = [], bh = 75, bb = bh * bild.b / bild.h, d = { verteiler }; let s, y;
     const zeile = (t, x, oben, g = 11, f = 0) => s.push(`BT /F${f + 1} ${g} Tf ${x.toFixed(2)} ${(H - oben).toFixed(2)} Td ${hex(t)} Tj ET`);
     const reihen = Math.ceil(d.verteiler.length / 3), unten = reihen ? H - 62 - reihen * 11.5 : H - 50; // ab hier steht der Verteiler
     const seite = () => {
@@ -93,15 +105,33 @@ const Einladung = (() => {
     };
     const platz = hoehe => { if (y + hoehe > unten - 18) seite(); };
     const text = (t, f, ein = 0, nr = '') => { const z = umbruch(t, B - ein, 11, f); platz(z.length * 15); if (nr) zeile(nr, L + ein - 18, y, 11, f); for (const x of z) { zeile(x, L + ein, y, 11, f); y += 15; } };
-    seite(); y = 150; text('An alle Ausschussmitglieder', 0); y += 12;
-    const am = 'Zöbingen, den ' + d.briefdatum; zeile(am, L + B - weite(am, 11, 0), y); y += 45;
-    text(`Einladung zu unserer ${d.titel}:`, 1); y += 13; text(d.termin, 1); y += 40;
-    let x = L; for (const [t, f] of [['TOP: ', 1], ['(', 0], ['T', 1], ['ages', 0], ['O', 1], ['rdnungs', 0], ['P', 1], ['unkte)', 0]]) { zeile(t, x, y, 11, f); x += weite(t, 11, f); } y += 30;
-    for (const z of d.top) { const t = teile(z); text(t.text, 0, t.unter ? 72 : 36, t.nr); y += 6; }
-    y += 30; platz(110);
-    const b = 'Bitte vollzählig und pünktlich erscheinen! '; zeile(b, L, y, 11, 1); zeile('Wer nicht kommen kann - bitte absagen!', L + weite(b, 11, 1), y); y += 42;
-    text('Mit sportlichem Gruß', 0); y += 13; text(d.unterschrift, 0);
+    return { bild, seiten, zeile, text, platz, seite, get y() { return y; }, set y(n) { y = n; } };
+  }
 
+  async function pdf(d) {
+    const blatt = await neuesBlatt(d.verteiler), { zeile, text, platz } = blatt;
+    blatt.seite(); blatt.y = 150; text('An alle Ausschussmitglieder', 0); blatt.y += 12;
+    const am = 'Zöbingen, den ' + d.briefdatum; zeile(am, L + B - weite(am, 11, 0), blatt.y); blatt.y += 45;
+    text(`Einladung zu unserer ${d.titel}:`, 1); blatt.y += 13; text(d.termin, 1); blatt.y += 40;
+    let x = L; for (const [t, f] of [['TOP: ', 1], ['(', 0], ['T', 1], ['ages', 0], ['O', 1], ['rdnungs', 0], ['P', 1], ['unkte)', 0]]) { zeile(t, x, blatt.y, 11, f); x += weite(t, 11, f); } blatt.y += 30;
+    for (const z of d.top) { const t = teile(z); text(t.text, 0, t.unter ? 72 : 36, t.nr); blatt.y += 6; }
+    blatt.y += 30; platz(110);
+    const b = 'Bitte vollzählig und pünktlich erscheinen! '; zeile(b, L, blatt.y, 11, 1); zeile('Wer nicht kommen kann - bitte absagen!', L + weite(b, 11, 1), blatt.y); blatt.y += 42;
+    text('Mit sportlichem Gruß', 0); blatt.y += 13; text(d.unterschrift, 0);
+    return alsDatei(blatt.seiten, blatt.bild);
+  }
+
+  async function blattPdf(bausteine, verteiler) {
+    const blatt = await neuesBlatt(verteiler), { zeile, platz } = blatt; blatt.seite();
+    for (const b of bausteine) {
+      const g = b.g ?? 11, f = b.f ? 1 : 0, links = L + (b.ein ?? 0) + (b.breit ?? 0), hoch = g * 15 / 11; blatt.y += b.vor ?? 0;
+      umbruch(b.t, L + B - links, g, f).forEach((z, i) => { platz(b.halt && !i ? 60 : hoch); if (b.nr && !i) zeile(b.nr, L + (b.ein ?? 0), blatt.y, g, 1); zeile(z, links, blatt.y, g, f); blatt.y += hoch; });
+    }
+    blatt.seiten.forEach((s, i) => { const t = `Seite ${i + 1} von ${blatt.seiten.length}`; s.push(`BT /F1 9 Tf ${(L + B - weite(t, 9, 0)).toFixed(2)} 24 Td ${hex(t)} Tj ET`); });
+    return alsDatei(blatt.seiten, blatt.bild);
+  }
+
+  function alsDatei(seiten, bild) {
     const aus = [], orte = []; let lang = 0;
     const schreib = z => { const t = typeof z === 'string' ? Uint8Array.from(z, c => c.charCodeAt(0)) : z; aus.push(t); lang += t.length; };
     const objekt = (k, strom) => { orte.push(lang); schreib(`${orte.length} 0 obj\n${strom ? k.replace('>>', `/Length ${strom.length} >>`) : k}\n`); if (strom) { schreib('stream\n'); schreib(strom); schreib('\nendstream\n'); } schreib('endobj\n'); };
@@ -115,5 +145,5 @@ const Einladung = (() => {
     const tafel = lang; schreib(`xref\n0 ${orte.length + 1}\n0000000000 65535 f \n${orte.map(o => String(o).padStart(10, '0') + ' 00000 n \n').join('')}trailer\n<< /Size ${orte.length + 1} /Root 1 0 R >>\nstartxref\n${tafel}\n%%EOF\n`);
     return new Blob(aus, { type: 'application/pdf' });
   }
-  return { word, pdf };
+  return { word, pdf, blattWord, blattPdf };
 })();

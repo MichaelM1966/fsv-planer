@@ -376,11 +376,17 @@ function einladungstext(s) {
     'Bitte vollzählig und pünktlich erscheinen! Wer nicht kommen kann, bitte absagen!', '', 'Mit sportlichem Gruß', d.unterschrift].join('\n');
 }
 
+// Teilt die Datei oder legt sie bei den Downloads ab. true = abgelegt
+async function gibDatei(blob, name, teilen) {
+  if (teilen) { await navigator.share({ files: [new File([blob], name, { type: blob.type })] }); return false; }
+  const a = el('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  return true;
+}
+
 async function einladungAls(art, s, teilen) {
   try {
     const blob = await Einladung[art](brief(s)), name = `Einladung Ausschusssitzung ${datum(s.am)}.${art === 'pdf' ? 'pdf' : 'docx'}`;
-    if (teilen) { await navigator.share({ files: [new File([blob], name, { type: blob.type })] }); return; }
-    const a = el('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+    if (!await gibDatei(blob, name, teilen)) return;
     vorb = { gut: `„${name}“ ist gespeichert. Du findest die Datei bei deinen Downloads.` };
   } catch (e) { if (e.name === 'AbortError') return; vorb = { fehler: 'Die Einladung konnte nicht erstellt werden. Bitte versuche es noch einmal.' }; }
   zeichne();
@@ -533,10 +539,14 @@ function vorbereiten() {
 const erledigtesThema = p => p.typ === 'Thema' && (vergebenAn(p)?.am ?? '9') < inBerlin(new Date());
 function altesThema(p) { const li = el('li'), s = vergebenAn(p); li.append(el('div', 'w', p.was), el('div', 'm', `von ${p.wer || 'unbekannt'}${s ? ' · Sitzung am ' + datum(s.am) : ''}`)); if (!s || eben.has(p.nr)) li.append(archivknopf(p)); return li; }
 
+const zuAemtern = async () => { if (!personen && leitet()) await holePersonen(); gehe('aemter'); };
+
 function ueberblick(alle) {
   const spaet = alle.filter(vorbei).length, hilfe = alle.filter(brauchtHilfe).length;
   const d = el('section', 'ueberblick');
   d.append(el('h2', '', 'Überblick für dich'), el('p', '', spaet || hilfe ? [spaet && `${spaet} überfällig`, hilfe && `${hilfe} ${hilfe === 1 ? 'braucht' : 'brauchen'} Hilfe`].filter(Boolean).join(' · ') : 'Nichts ist überfällig, niemand braucht Hilfe.'), knopf('Alle Aufgaben ansehen', 'text', () => { zeige('alle'); scrollTo(0, 0); }));
+  const w = wahlenFaellig().length;
+  if (w) d.append(el('p', '', w === 1 ? 'Eine Wahl steht an.' : `${w} Wahlen stehen an.`), knopf('Ämter ansehen', 'text', zuAemtern));
   return d;
 }
 
@@ -612,7 +622,7 @@ function zeile(p, meine) {
 }
 
 // Die Zurück-Taste am Handy führt eine Seite zurück, statt die App zu schließen. pfad = die Seiten im Verlauf.
-const pfad = ['start'], EBENE = { start: 0, archiv: 2, punkte: 2, umfrage: 2, anwesenheit: 2, aemter: 2 }, ebene = k => EBENE[k] ?? 1;
+const pfad = ['start'], EBENE = { start: 0, archiv: 2, punkte: 2, umfrage: 2, anwesenheit: 3, aemter: 2, protokoll: 2 }, ebene = k => EBENE[k] ?? 1;
 let springt = false; // history.go wirkt erst kurz danach. Bis dahin ruht der Verlauf, sonst landet man außerhalb der App.
 function merkeSeite(k) {
   if (springt) return;
@@ -631,7 +641,7 @@ addEventListener('popstate', e => {
 function zeige(k) {
   merkeSeite(k); tab = k; if (termin.art !== 'laeuft' && !termin.weg) termin = {}; eben.clear(); if (vorb.art !== 'laeuft') vorb = {}; if (sammel.art !== 'laeuft') sammel = {};
   if (neu.art !== 'laeuft') neu = {};
-  if (umf.art !== 'laeuft') umf = {}; if (anw.art !== 'laeuft') anw = {}; if (amt.art !== 'laeuft') amt = {};
+  if (umf.art !== 'laeuft') umf = {}; if (anw.art !== 'laeuft') anw = {}; if (amt.art !== 'laeuft') amt = {}; if (prot.art !== 'laeuft') prot = {};
   zeichne();
 }
 
@@ -646,7 +656,7 @@ function zeichne() {
   const gezeigt = punkte.filter(p => p.wer === konto.name && p.typ === 'Aufgabe' && !p.archiv && (offen(p) || meldungen.has(p.nr))).sort(nachDatum);
   $('hi').textContent = 'Hallo ' + konto.name.split(' ')[0];
   $('sub').replaceChildren(...(meine.length ? [el('b', '', meine.length), meine.length === 1 ? ' offene Aufgabe' : ' offene Aufgaben'] : ['Bei dir ist nichts offen. Danke!']));
-  $('nav').replaceChildren(...[['start', 'Start'], ['sitzung', 'Sitzung'], ['alle', 'Aufgaben'], ['infos', 'Infos']].map(([k, n]) => { const b = knopf(n, '', () => zeige(k)); b.setAttribute('aria-pressed', k === (['punkte', 'umfrage', 'anwesenheit', 'aemter'].includes(tab) ? 'sitzung' : tab)); return b; }));
+  $('nav').replaceChildren(...[['start', 'Start'], ['sitzung', 'Sitzung'], ['alle', 'Aufgaben'], ['infos', 'Infos']].map(([k, n]) => { const b = knopf(n, '', () => zeige(k)); b.setAttribute('aria-pressed', k === (['punkte', 'umfrage', 'anwesenheit', 'protokoll'].includes(tab) ? 'sitzung' : tab === 'aemter' ? 'infos' : tab)); return b; }));
   const infos = punkte.filter(p => istInfo(p) && da(p) && (!vorbei(p) || eben.has(p.nr))).sort((a, b) => nachDatum(a, b) || nachSeit(a, b));
   if (tab === 'start') {
     const abstimmen = offeneUmfrage() && !meineAntwort(offeneUmfrage());
@@ -663,12 +673,13 @@ function zeichne() {
       neubereich(), stand());
     return;
   }
-  const seite = { sitzung: sitzungsreiter, punkte: punkteseite, umfrage: umfrageseite, anwesenheit: anwesenheitsseite, aemter: aemterseite }[tab];
+  const seite = { sitzung: sitzungsreiter, punkte: punkteseite, umfrage: umfrageseite, anwesenheit: anwesenheitsseite, aemter: aemterseite, protokoll: protokollseite }[tab];
   if (seite) { $('app').replaceChildren(...seite(), stand()); return; }
   const ul = el('ul'), mehr = [];
   if (tab === 'infos') {
     ul.append(...infos.map(p => infozeile(p)));
     if (!ul.children.length) mehr.push(el('p', '', 'Gerade gibt es keine Infos.'));
+    const r = el('div', 'row'); r.append(knopf('Ämter und Wahlen ansehen', '', zuAemtern)); mehr.push(r);
   } else if (tab === 'archiv') {
     mehr.push(el('h2', 'gross', 'Archiv'));
     const drin = punkte.filter(p => (['Aufgabe', 'Thema'].includes(p.typ) || istInfo(p)) && (p.archiv || eben.has(p.nr) || (istInfo(p) && vorbei(p)) || erledigtesThema(p))).sort(nachSeit);
@@ -782,6 +793,6 @@ async function start() {
   history.replaceState({ n: 0 }, '');
   await ladeOderSage();
   pushStart();
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !termin.art && !sammel.art && !neu.art && !vorb.art && !umf.art && !anw.art && !amt.art && ![...eben.values(), ...meldungen.values()].some(x => ['laeuft', 'hilfe'].includes(x.art))) ladeOderSage(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && !termin.art && !sammel.art && !neu.art && !vorb.art && !umf.art && !anw.art && !amt.art && !prot.nr && ![...eben.values(), ...meldungen.values()].some(x => ['laeuft', 'hilfe'].includes(x.art))) ladeOderSage(); });
 }
 start().catch(() => hinweis('Die Anmeldung hat nicht geklappt. Bitte versuche es noch einmal.', 'Noch einmal versuchen', () => location.reload()));

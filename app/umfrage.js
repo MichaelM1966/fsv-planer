@@ -218,16 +218,16 @@ const zaehle = w => Object.values(anw.werte).filter(x => x === w).length;
 
 async function speichereAnwesenheit(s) {
   const eingabe = anw, wer = w => Object.keys(eingabe.werte).filter(n => eingabe.werte[n] === w), da = wer('da'), weg = wer('entschuldigt');
-  anw = { nr: s.nr, art: 'laeuft' }; zeichne();
+  const { protokoll } = eingabe; anw = { nr: s.nr, protokoll, art: 'laeuft' }; zeichne();
   try {
     await graph(`${EINTRAG.sitzungen}/items/${s.nr}/fields`, { method: 'PATCH', headers: { 'Content-Type': 'application/json', 'If-Match': s.etag }, body: JSON.stringify({ field_4: da.length, field_5: weg.length, field_6: weg.join(', ') || null, AnwesendNamen: da.join(', ') || null }) });
-    await laden(); anw = { nr: s.nr, gut: 'Die Anwesenheit ist gespeichert.' };
+    await laden(); anw = { nr: s.nr, protokoll, gut: 'Die Anwesenheit ist gespeichert.' };
   } catch (e) { await laden().catch(() => {}); anw = { ...eingabe, art: 'offen', gut: '', fehler: vorbFehler(e) }; }
   zeichne(); oben();
 }
 
 function anwesenheitsseite() {
-  const s = sitzungen?.find(x => x.nr === anw.nr), aus = [knopf('Zurück', 'text', () => gehe('sitzung')), el('h2', 'gross', 'Anwesenheit'), ...meldung(anw)];
+  const s = sitzungen?.find(x => x.nr === anw.nr), aus = [knopf(anw.protokoll ? 'Zurück zum Protokoll' : 'Zurück', 'text', () => { if (anw.protokoll && s) oeffneProtokoll(s); else gehe('sitzung'); }), el('h2', 'gross', 'Anwesenheit'), ...meldung(anw)];
   if (!s) return aus;
   aus.push(el('p', '', langesDatum(s.am)));
   if (anw.art === 'laeuft') return [...aus, el('div', 'box hell', 'Einen Moment …')];
@@ -243,10 +243,11 @@ function anwesenheitsseite() {
 function sitzungsreiter() {
   const u = offeneUmfrage(), karte = umfragekarte(), zuerst = u && !meineAntwort(u), aus = [...(zuerst ? [karte] : []), ...vorbereiten()];
   if (karte && !zuerst) aus.push(karte);
+  aus.push(...protokollbereich());
   if (!leitet() || !sitzungen) return aus;
   const heute = inBerlin(new Date()), s = naechste(), alt = sitzungen.filter(x => x.gremium === 'Ausschuss' && x.am < heute).sort((a, b) => b.am.localeCompare(a.am))[0], r = el('div', 'row'), auf = x => () => { gehe('anwesenheit'); anw = { nr: x.nr }; zeichne(); };
   if (!u) r.append(knopf('Terminumfrage starten', '', () => { const zeit = s?.zeit || letzte()?.zeit || '19:30'; gehe('umfrage'); umf = { art: 'neu', ort: letzte()?.ort ?? '', termine: [1, 2, 3].map(() => ({ am: '', zeit })) }; zeichne(); }));
   if (s) r.append(knopf(`Anwesenheit am ${datum(s.am)}`, '', auf(s)));
   if (alt) r.append(knopf(`Anwesenheit am ${datum(alt.am)}`, '', auf(alt)));
-  return [...aus, el('h2', '', 'Termin und Anwesenheit'), r, knopf('Ämter zuordnen', 'text', async () => { if (!personen) await holePersonen(); amt = {}; gehe('aemter'); })];
+  return [...aus, el('h2', '', 'Termin und Anwesenheit'), r];
 }
