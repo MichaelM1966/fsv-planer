@@ -134,7 +134,7 @@ function werVorne(z) {
 function umfragekarte() {
   const u = offeneUmfrage(); if (!u) return null;
   const meine = meineAntwort(u), z = zwischenstand(u), k = el('section', 'ordnung umfrage'), r = el('div', 'row'), anzahl = termineVon(u).length;
-  if (meine) k.append(el('h2', '', 'Terminumfrage läuft'), ...werVorne(z), el('p', '', z.fehlt.length ? `${z.da} von ${z.alle} haben abgestimmt.` : 'Alle haben abgestimmt.'));
+  if (meine) k.append(el('h2', '', 'Terminumfrage läuft'), ...werVorne(z), el('p', '', z.fehlt.length ? `${z.da} von ${z.alle} ${z.da === 1 ? 'hat' : 'haben'} abgestimmt.` : 'Alle haben abgestimmt.'));
   else k.append(el('h2', '', 'Wann passt es dir?'), el('p', '', eigene(u) ? 'Es gibt neue Termine. Bitte antworte noch einmal.' : `Für die nächste Sitzung ${anzahl === 1 ? 'steht ein Termin' : `stehen ${anzahl} Termine`} zur Auswahl. Bitte stimm ab.`));
   r.append(knopf(meine ? 'Umfrage ansehen' : 'Jetzt abstimmen', meine ? '' : 'p', () => gehe('umfrage'))); k.append(r);
   return k;
@@ -151,7 +151,7 @@ function umfrageformular(u) {
   });
   f.append(knopf('Noch ein Termin', 'text', () => { umf.termine.push({ am: '', zeit: umf.termine.at(-1)?.zeit ?? '19:30' }); zeichne(); }));
   const l = el('label', '', 'Ort'), o = el('input'); o.maxLength = 255; o.value = umf.ort; o.oninput = () => { umf.ort = o.value; }; l.append(o);
-  const r = el('div', 'row'); r.append(...(u ? [knopf('Speichern', 'p', () => aendereTermine(u)), knopf('Abbrechen', '', () => { umf = {}; zeichne(); oben(); })] : [knopf('Umfrage starten', 'p', starteUmfrage), knopf('Abbrechen', '', () => gehe('sitzung'))])); f.append(l, r);
+  const r = el('div', 'row'); r.append(...(u ? [knopf('Speichern', 'p', () => aendereTermine(u)), knopf('Abbrechen', '', () => { umf = {}; zeichne(); oben(); })] : [knopf('Umfrage starten', 'p', starteUmfrage), knopf('Abbrechen', '', () => { umf = {}; gehe('sitzung'); })])); f.append(l, r);
   return f;
 }
 
@@ -246,7 +246,7 @@ function sitzungsreiter() {
   aus.push(...protokollbereich());
   if (!leitet() || !sitzungen) return aus;
   const heute = inBerlin(new Date()), s = naechste(), alt = sitzungen.filter(x => x.gremium === 'Ausschuss' && x.am < heute).sort((a, b) => b.am.localeCompare(a.am))[0], r = el('div', 'row'), auf = x => () => { gehe('anwesenheit'); anw = { nr: x.nr }; zeichne(); };
-  if (!u) r.append(knopf('Terminumfrage starten', '', () => { const zeit = s?.zeit || letzte()?.zeit || '19:30'; gehe('umfrage'); umf = { art: 'neu', ort: letzte()?.ort ?? '', termine: [1, 2, 3].map(() => ({ am: '', zeit })) }; zeichne(); }));
+  if (!u) r.append(knopf('Terminumfrage starten', '', () => { const zeit = s?.zeit || letzte()?.zeit || '19:30'; gehe('umfrage'); if (umf.art !== 'neu') umf = { art: 'neu', ort: letzte()?.ort ?? '', termine: [1, 2, 3].map(() => ({ am: '', zeit })) }; zeichne(); }));
   if (s) r.append(knopf(`Anwesenheit am ${datum(s.am)}`, '', auf(s)));
   if (alt) r.append(knopf(`Anwesenheit am ${datum(alt.am)}`, '', auf(alt)));
   return [...aus, el('h2', '', 'Termin und Anwesenheit'), r];

@@ -180,3 +180,24 @@ option:disabled{color:#8a8a8a}
 .amtszeile[open] summary::after{transform:rotate(225deg)}
 .werwas{flex:1}
 .row button{padding-inline:6px}
+/* Kleiner Kopf auf allen Seiten außer „Start“ */
+[data-seite]:not([data-seite=start]) :is(.feld,.demo,#sub){display:none}
+[data-seite]:not([data-seite=start]) h1{margin:0 0 12px;padding-right:60px;font-size:32px;line-height:1.1}
+[data-seite]:not([data-seite=start]) .wappen{top:8px;width:40px}
+.aufgliste{--farbe:var(--blau);margin-top:12px;padding:4px 14px}
+.aufgliste .amtszeile summary{padding:9px 0}
+.aufgliste .wer{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:17px;line-height:1.3}
+.aufgliste [open] .wer{display:block}
+.aufgliste [open]{padding-bottom:12px}
+.chips{flex:none;display:grid;justify-items:end;gap:4px}
+.auswahl{margin-top:16px}
+.amtszeile .neu,li .neu{margin-top:12px;margin-bottom:0}
+.gv .frueher summary{font-size:17px}
+.neu details{margin-top:12px}
+.neu details summary{min-height:48px;background:var(--bg)}
+.eintrag .wahl{margin-bottom:6px}
+[data-schrift=gross] :is(main,footer){zoom:1.2}
+.neu.aendern .row{margin-top:16px}
+[data-schrift=gross] .aufgliste .amtszeile summary{flex-wrap:wrap;gap:6px 10px}
+[data-schrift=gross] .aufgliste .werwas{flex:1 1 70%}
+[data-schrift=gross] .chips{order:3;flex:1 0 100%;display:flex;flex-wrap:wrap}

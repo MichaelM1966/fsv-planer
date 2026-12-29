@@ -54,6 +54,8 @@ const alleEintraege = d => d.punkte.flatMap(p => p.e);
 const stelleFertig = () => protTun(async (s, d) => {
   const ohne = alleEintraege(d).find(e => !e.t.trim());
   if (ohne) throw abbruch(`Bei ${ohne.a === 'A' ? 'einer Aufgabe' : 'einem Beschluss'} fehlt noch der Text. Trag ihn ein oder entferne den Eintrag.`);
+  const ohneTag = d.punkte.flatMap(besprochen).find(x => x.s === 'datum' && !x.bis);
+  if (ohneTag) throw abbruch(`Bei „${ohneTag.was}“ fehlt noch das neue Datum. Trag es ein oder tippe noch einmal auf „Neues Datum“.`);
   await laden();
   if ((protEintrag(s)?.etag ?? '') !== prot.etag) throw Object.assign(new Error(), { status: 412 });
   const heute = inBerlin(new Date()), tagNr = s.am.replaceAll('-', '');
@@ -73,6 +75,7 @@ const stelleFertig = () => protTun(async (s, d) => {
       e.nr = id; punkte.push(punkt(da)); merkeProtokoll();
     }
   }
+  await trageBesprochenesEin(s, d);
   d.fertig = true;
   try { await legeProtokollAb(s, d); } catch (e) { d.fertig = false; throw e; }
   return 'Das Protokoll ist fertig. Alle Mitglieder finden es jetzt im Reiter „Sitzung“.';
@@ -95,6 +98,7 @@ function protokollBausteine(s, d) {
     const ein = p.u ? 24 : 0, innen = ein + 24;
     b.push({ nr: p.nr, breit: 24, ein, t: p.t, f: 1, vor: p.u ? 6 : 12, halt: 1 });
     for (const z of p.n.split(/\r?\n/).map(x => x.trim()).filter(Boolean)) b.push({ t: z, ein: innen, vor: 2 });
+    for (const x of besprochen(p)) b.push({ nr: x.s === 'erledigt' ? 'Erledigt:' : 'Verschoben:', breit: 72, ein: innen, vor: 4, t: besprochenText(x) });
     for (const e of p.e) b.push({ nr: e.a === 'A' ? 'Aufgabe:' : 'Beschluss:', breit: 66, ein: innen, vor: 4, t: e.t.trim().replace(/\s+/g, ' ') + (e.a === 'A' ? ` (${aufgabeText(e)})` : abstimmung(e) ? ` (${abstimmung(e)})` : '') });
   }
   b.push({ nr: 'Protokoll:', breit: 66, t: d.fuehrung || konto.name, vor: 30 });
@@ -117,6 +121,7 @@ function protokollAnsicht(s, d) {
   for (const [n, l] of [['Anwesend', s.da], ['Entschuldigt', s.weg]]) if (l.length) { const p = el('p'); p.append(el('b', '', n + ': '), l.join(', ')); k.append(p); }
   for (const p of nummeriert(d)) {
     k.append(el('h3', p.u ? 'unter' : '', `${p.nr} ${p.t}`)); if (p.n.trim()) k.append(el('p', 'notiz', p.n.trim()));
+    for (const y of besprochen(p)) { const x = el('p', 'eintrag'); x.append(el('b', '', y.s === 'erledigt' ? 'Erledigt: ' : 'Verschoben: '), besprochenText(y)); k.append(x); }
     for (const e of p.e) { const x = el('p', 'eintrag'); x.append(el('b', '', e.a === 'A' ? 'Aufgabe: ' : 'Beschluss: '), e.t, el('span', 'm', ` (${e.a === 'A' ? aufgabeText(e) : abstimmung(e) || 'beschlossen'})`)); k.append(x); }
   }
   k.append(el('p', 'm', 'Protokoll: ' + d.fuehrung)); aus.push(k);
@@ -154,7 +159,7 @@ function protokollForm(s, d) {
   aus.push(kopf);
   nummeriert(d).forEach((q, i) => {
     const p = d.punkte[i], f = el('section', 'neu offen'), t = el('textarea'); f.append(el('h2', 'top', `${q.nr} ${p.t}`));
-    t.rows = 3; t.value = p.n; t.setAttribute('aria-label', `Notizen zu ${p.t}`); t.placeholder = 'Was wurde besprochen?'; t.oninput = () => { p.n = t.value; merkeProtokoll(); }; f.append(t, ...p.e.map(e => eintragsform(p, e)));
+    t.rows = 3; t.value = p.n; t.setAttribute('aria-label', `Notizen zu ${p.t}`); t.placeholder = 'Was wurde besprochen?'; t.oninput = () => { p.n = t.value; merkeProtokoll(); }; f.append(t, ...(i === d.punkte.findIndex(istOffenePunkte) ? protokollAufgaben(s, p) : []), ...p.e.map(e => eintragsform(p, e)));
     const r = el('div', 'row'), dazu = (a, n) => { const b = knopf(`+ ${n}`, '', () => { p.e.push({ a, t: '', ...(a === 'A' ? { wer: '', bis: '' } : {}) }); merkeProtokoll(); zeichne(); [...document.querySelectorAll('[data-top]')[i].querySelectorAll('.eintrag textarea')].at(-1)?.focus(); }); b.setAttribute('aria-label', `${n} zu „${p.t}“`); return b; };
     r.append(dazu('A', 'Aufgabe'), dazu('B', 'Beschluss')); f.append(r); f.dataset.top = i;
     if (p.x && !p.e.length) f.append(knopf('Punkt entfernen', 'text', () => { d.punkte.splice(i, 1); merkeProtokoll(); zeichne(); }));
@@ -168,6 +173,7 @@ function protokollForm(s, d) {
   if (prot.frage === 'fertig') {
     const n = [neu('A') && `${neu('A')} ${neu('A') === 1 ? 'Aufgabe' : 'Aufgaben'}`, neu('B') && `${neu('B')} ${neu('B') === 1 ? 'Beschluss' : 'Beschlüsse'}`].filter(Boolean), b = el('div', 'box hell');
     b.append(el('p', '', `${n.length ? `${n.join(' und ')} ${neu('A') + neu('B') === 1 ? 'kommt' : 'kommen'} in die Liste. ` : ''}Danach können alle Mitglieder das Protokoll lesen.`));
+    const o = d.punkte.flatMap(besprochen).filter(x => !x.gut).length; if (o) b.append(el('p', '', o === 1 ? 'Eine offene Aufgabe wird geändert.' : `${o} offene Aufgaben werden geändert.`));
     if (!s.da.length && !s.weg.length) b.append(el('p', '', 'Die Anwesenheit fehlt noch.'));
     r.append(knopf('Ja, fertigstellen', 'p', stelleFertig), knopf('Abbrechen', '', () => { prot.frage = ''; zeichne(); })); b.append(r); aus.push(b);
   } else {

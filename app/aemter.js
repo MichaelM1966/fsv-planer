@@ -126,6 +126,7 @@ function amtszeile(a, i, wieDavor) {
   return d;
 }
 
+let wahlenAuf = false;
 function versammlungskarte() {
   const k = el('section', 'ordnung umfrage gv'), v = versammlung(), kommt = v >= inBerlin(new Date()), faellig = wahlenFaellig(), ohne = aemterliste().filter(a => wahlstand(a) === 'offen').length;
   k.append(el('h2', '', 'Nächste Generalversammlung'), el('p', 'vorn', kommt ? langesDatum(v) : `${wahljahr()}, Termin noch offen`));
@@ -133,7 +134,11 @@ function versammlungskarte() {
     const f = el('div', 'neu'), i = el('input'), r = el('div', 'row'); i.type = 'date'; feldIn(f, 'Termin', i, amt.wert ?? v, x => { amt.wert = x; });
     r.append(knopf('Speichern', 'p', () => speichereAemter(aemterliste(), amt.wert ? 'Der Termin ist eingetragen.' : 'Der Termin ist entfernt.', amt.wert ?? v)), knopf('Abbrechen', '', () => { amt = {}; zeichne(); })); f.append(r); k.append(f);
   } else if (leitet()) k.append(knopf(kommt ? 'Termin ändern' : 'Termin eintragen', 'text', () => { amt = { art: 'gv' }; zeichne(); }));
-  if (faellig.length) { const l = el('ul', 'zurwahl'); l.append(...faellig.map(a => { const li = el('li'); li.append(el('b', '', a.name + ': '), inhaber(a).wer); return li; })); k.append(el('p', 'summe', faellig.length === 1 ? 'Eine Wahl steht an:' : `${faellig.length} Wahlen stehen an:`), l); }
+  if (faellig.length) {
+    const d = el('details', 'frueher'), l = el('ul', 'zurwahl'), je = new Map(); for (const a of faellig) je.set(a.name, [...(je.get(a.name) ?? []), inhaber(a).wer]);
+    l.append(...[...je].map(([n, wer]) => { const li = el('li'); li.append(el('b', '', n + ': '), wer.join(', ')); return li; }));
+    d.open = wahlenAuf; d.ontoggle = () => { wahlenAuf = d.open; }; d.append(el('summary', '', faellig.length === 1 ? 'Eine Wahl steht an' : `${faellig.length} Wahlen stehen an`), l); k.append(d);
+  }
   else if (!ohne) k.append(el('p', '', 'Es steht keine Wahl an.'));
   if (ohne) k.append(el('p', 'm klein', `Bei ${ohne === 1 ? 'einem Eintrag' : `${ohne} Einträgen`} fehlt noch Wahldatum oder Dauer. Sie sind hier nicht mitgezählt.`));
   return k;
@@ -179,7 +184,7 @@ function beisitzerVorschlag() {
 
 function aemterseite() {
   if (leitet() && ['form', 'seit'].includes(amt.art)) return [knopf('Zurück', 'text', () => { amt = {}; zeichne(); oben(); }), ...(amt.art === 'form' ? amtsform() : seitForm())];
-  const aus = [el('h2', 'gross', 'Ausschuss'), ...meldung(amt)];
+  const aus = [...meldung(amt)];
   if (amt.art === 'laeuft') return [...aus, el('div', 'box hell', 'Einen Moment …')];
   aus.push(versammlungskarte());
   const liste = aemterliste();
